@@ -40,3 +40,8 @@ CREATE TABLE `sessions` (
 --> statement-breakpoint
 ALTER TABLE `bookings` ADD `customer` text;--> statement-breakpoint
 ALTER TABLE `bookings` ADD `quoted` integer;
+CREATE TABLE `payment_settings` (
+	`id` integer PRIMARY KEY NOT NULL,
+	`upi` text NOT NULL,
+	`payee` text NOT NULL
+);

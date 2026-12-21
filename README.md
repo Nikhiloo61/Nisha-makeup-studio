@@ -6,9 +6,9 @@ Use Node 24 and run `npm ci`, `npm run build`, then `npm start`. Open http://loc
 
 ## Workflow
 1. Choose a service and a future time in India. Submit the booking and retain the private tracking code.
-2. Use Owner login in the footer to review requests. Enter the advance in rupees and the matching Razorpay payment URL created in the merchant dashboard. Only one request for a slot can be approved.
-3. Customers check My booking using their code. Check the amount and payment in Razorpay before manually confirming. Cancellation releases the time. Expire the link and manage refunds separately in Razorpay.
-4. No automatic payment capture, reconciliation, email or WhatsApp delivery. Never use a real payment link during testing.
+2. In Owner login → UPI settings, import a standard receive-money QR image or type the UPI ID and account name. Check the preview in the UPI app before saving. The image is decoded locally. Only the ID and payee name are stored. Changes apply to all unpaid approvals on refresh.
+3. Approve a request with an advance amount. Signed-in customers and guests with a private code see a QR generated for that amount, a copyable ID and a UPI app link. This direct transfer does not use a merchant checkout.
+4. Check the credited amount in the receiving account before manually confirming. Cancellation does not refund money. Manage refunds separately. Old external links must be deactivated with their original provider.
 
 ## API and deployment
 The React/Vite build and Express proxy deploy together on Render with Node 24. Build with npm ci --include=dev && npm run build and start with npm start. Health check /health. Set BOOKING_ORIGIN to the HTTPS origin of the booking Worker. For an owner-only upstream, use its server-side BOOKING_TOKEN only on an authorised service. This proxy forwards only the appointments route. Render fails closed if the origin is missing. Use the hosted Worker and Cloudflare D1 for persistent storage. The local API mirrors that handler with SQLite and an environment-supplied owner digest. The hosted Worker is released separately. Updating the Render code does not migrate D1.

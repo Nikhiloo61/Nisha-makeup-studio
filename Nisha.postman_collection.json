@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Nisha Makeover | Bookings",
-    "description": "Run only against test data. Set baseUrl and ownerKey privately. Creates two cancelled test records. No payment is sent.",
+    "description": "Isolated testing only. Use npm test for a disposable database with a fictional UPI ID. No transfer is initiated.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -225,7 +225,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Private tracking\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.status).to.eql(\"Requested\");pm.expect(d).not.to.have.property(\"phone\")})"
+              "pm.test(\"Private tracking\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.payment).to.eql(null);pm.expect(d.status).to.eql(\"Requested\");pm.expect(d).not.to.have.property(\"phone\")})"
             ]
           }
         }
@@ -244,7 +244,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"action\":\"approve\",\"id\":\"{{id}}\",\"amount\":3000,\"link\":\"https://rzp.io/i/DEMO_ONLY\"}"
+          "raw": "{\"action\": \"approve\", \"id\": \"{{id}}\", \"amount\": 3000}"
         }
       },
       "event": [
@@ -292,7 +292,7 @@
       ]
     },
     {
-      "name": "Approve with payment link",
+      "name": "Approve with UPI",
       "request": {
         "method": "POST",
         "url": "{{baseUrl}}/api/appointments",
@@ -308,7 +308,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"action\":\"approve\",\"id\":\"{{id}}\",\"amount\":3000,\"link\":\"https://rzp.io/i/DEMO_ONLY\"}"
+          "raw": "{\"action\": \"approve\", \"id\": \"{{id}}\", \"amount\": 3000}"
         }
       },
       "event": [
@@ -317,7 +317,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Approve with payment link\",()=>{pm.response.to.have.status(200);const d=pm.response.json();})"
+              "pm.test(\"Approve with UPI\",()=>{pm.response.to.have.status(200);const d=pm.response.json();})"
             ]
           }
         }
@@ -340,7 +340,7 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\"action\":\"approve\",\"id\":\"{{second}}\",\"amount\":3000,\"link\":\"https://rzp.io/i/DEMO_ONLY\"}"
+          "raw": "{\"action\": \"approve\", \"id\": \"{{second}}\", \"amount\": 3000}"
         }
       },
       "event": [
@@ -377,7 +377,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Payment visible after approval\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.link).to.eql(\"https://rzp.io/i/DEMO_ONLY\")})"
+              "pm.test(\"Payment visible after approval\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.payment.upi).to.eql(\"test@invalid\");pm.expect(d.amount).to.eql(3000);pm.expect(d).not.to.have.property(\"link\");})"
             ]
           }
         }
@@ -416,7 +416,7 @@
       ]
     },
     {
-      "name": "Confirmed and link removed",
+      "name": "Confirmed and UPI details hidden",
       "request": {
         "method": "POST",
         "url": "{{baseUrl}}/api/appointments",
@@ -437,7 +437,7 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Confirmed and link removed\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.status).to.eql(\"Confirmed\");pm.expect(d.link).to.eql(null)})"
+              "pm.test(\"Confirmed and UPI details hidden\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.status).to.eql(\"Confirmed\");pm.expect(d.payment).to.eql(null)})"
             ]
           }
         }

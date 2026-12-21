@@ -60,7 +60,25 @@ try {
     time: "10:00",
     price: 1500,
   };
-  await api(booking, first.token, 201);
+  const { id } = await api(booking, first.token, 201);
+  const request = { action: "approve", id, amount: 400 };
+  const data = { action: "save-upi", upi: "test@invalid", payee: "Studio QA" };
+  await api(request, owner, 400);
+  await api(data, first.token, 403);
+  await api({ action: "get-upi" }, second.token, 403);
+  await api({ ...data, upi: "bad id" }, owner, 400);
+  await api(data, owner);
+  assert.equal((await api({ action: "get-upi" }, owner)).payment.upi, data.upi);
+  assert.equal((await api({ action: "track", id })).payment, null);
+  await api(request, owner);
+  assert.equal(
+    (await api(null, first.token, 200, "?mine=1")).bookings[0].payment.upi,
+    data.upi,
+  );
+  assert.equal((await api({ action: "track", id })).amount, 400);
+  await api({ action: "confirm", id }, first.token, 403);
+  await api({ action: "confirm", id }, owner);
+  assert.equal((await api({ action: "track", id })).payment, null);
   await api(
     { ...svc, id: item.id, revision: item.revision, price: 2000, photo: null },
     owner,

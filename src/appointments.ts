@@ -199,6 +199,18 @@ async function saveService(r: Request, b: any) {
   return out({ id, services: await catalog() });
 }
 
+async function paymentDetails() {
+  return await env
+    .DB!.prepare("SELECT upi,payee FROM payment_settings WHERE id=1")
+    .first();
+}
+async function customerBooking(item: any) {
+  const { link, ...safe } = item;
+  return {
+    ...safe,
+    payment: item.status === "Awaiting payment" ? await paymentDetails() : null,
+  };
+}
 export async function GET(r: Request) {
   const db = env.DB!;
   const q = new URL(r.url).searchParams;
@@ -223,6 +235,7 @@ export async function GET(r: Request) {
   if (q.has("mine")) {
     const u = await customer(r);
     if (!u) return fail("Please sign in again.", 401);
+    const pay = await paymentDetails();
     return out({
       name: u.name,
       email: u.email,
@@ -233,7 +246,13 @@ export async function GET(r: Request) {
           )
           .bind(u.id)
           .all()
-      ).results,
+      ).results.map((item: any) => {
+        const { link, ...safe } = item;
+        return {
+          ...safe,
+          payment: item.status === "Awaiting payment" ? pay : null,
+        };
+      }),
     });
   }
   if (q.has("admin")) {
@@ -271,6 +290,26 @@ export async function POST(r: Request) {
   if (action === "save-service") return saveService(r, b);
   if (raw.length > 3000) return fail("Request too large.");
   if (["login", "register", "logout"].includes(action)) return account(r, b);
+  if (action === "get-upi" || action === "save-upi") {
+    if (!(await owner(r))) return fail("Owner login required.", 403);
+    if (action === "get-upi") return out({ payment: await paymentDetails() });
+    const upi = typeof b.upi === "string" ? b.upi.trim().toLowerCase() : "";
+    const payee = typeof b.payee === "string" ? b.payee.trim() : "";
+    if (
+      !/^[a-z0-9][a-z0-9._-]{1,127}@[a-z0-9][a-z0-9.-]{1,63}$/.test(upi) ||
+      !payee ||
+      payee.length > 80 ||
+      /[\x00-\x1f<>]/.test(payee)
+    )
+      return fail("Check your UPI ID and account name.");
+    await db
+      .prepare(
+        "INSERT INTO payment_settings(id,upi,payee) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET upi=excluded.upi,payee=excluded.payee",
+      )
+      .bind(upi, payee)
+      .run();
+    return out({ payment: { upi, payee } });
+  }
   if (action) {
     if (typeof id !== "string" || !/^([0-9a-f]{32})$/.test(id))
       return fail("Invalid booking code.");
@@ -281,24 +320,27 @@ export async function POST(r: Request) {
         )
         .bind(id)
         .first();
-      return item ? out(item) : fail("Booking not found.", 404);
+      return item
+        ? out(await customerBooking(item))
+        : fail("Booking not found.", 404);
     }
     if (!(await owner(r))) return fail("Check your studio key.", 403);
     let sql, values;
     if (action === "approve") {
       if (
-        !Number.isInteger(b.amount) ||
+        !Number.isSafeInteger(b.amount) ||
         b.amount < 1 ||
         b.amount > 1000000 ||
-        typeof b.link !== "string" ||
-        !/^https:\/\/(?:rzp\.io|rzp\.co|razorpay\.me|pages\.razorpay\.com)\/[a-zA-Z0-9_\/-]+$/.test(
-          b.link,
-        )
+        b.link !== undefined
       )
-        return fail("Enter a valid advance and Razorpay link.");
+        return fail("Enter an advance in whole rupees without a payment link.");
+      if (!(await paymentDetails()))
+        return fail(
+          "Open UPI settings and save the studio’s payment details before approving.",
+        );
       sql =
-        "UPDATE bookings SET status='Awaiting payment',link=?,amount=?,slot=day||time WHERE id=? AND status='Requested'";
-      values = [b.link, b.amount, id];
+        "UPDATE bookings SET status='Awaiting payment',link=NULL,amount=?,slot=day||time WHERE id=? AND status='Requested'";
+      values = [b.amount, id];
     } else if (action === "confirm") {
       sql =
         "UPDATE bookings SET status='Confirmed',link=NULL WHERE id=? AND status='Awaiting payment'";

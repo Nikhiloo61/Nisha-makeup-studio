@@ -917,3 +917,79 @@ dialog[open] {
     font-size: 22px;
   }
 }
+.upiForm fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.upiForm .verify {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0;
+}
+.verify input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: #602234;
+  margin: 2px 0;
+}
+.upiBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: #faf0eb;
+  border-radius: 16px;
+  padding: 20px 12px;
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.upiBox svg[role="img"],
+.upiBox > svg {
+  width: min(100%, 228px);
+  height: auto;
+  background: white;
+  border-radius: 9px;
+  margin: 10px auto;
+  stroke: none;
+}
+.upiBox h3 {
+  margin: 6px 0;
+}
+.upiBox p {
+  max-width: 360px;
+}
+.upiBox .solid {
+  border: 0;
+  width: auto;
+  padding: 12px 24px;
+  margin: 14px 0 0;
+  color: white;
+}
+.upiBox .copyId {
+  user-select: text;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  color: #722940;
+  max-width: 100%;
+}
+.portal .tabs {
+  flex-wrap: wrap;
+}
+.portal .tabs button {
+  padding: 10px 11px;
+}
+@media (max-width: 570px) {
+  .portal .tabs button {
+    font-size: 12px;
+    padding: 9px 5px;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .tabs svg {
+    display: none;
+  }
+}

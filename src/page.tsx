@@ -3,6 +3,8 @@ import { Booking, demo } from "./Booking";
 import { Heart, Pause, Play } from "lucide-react";
 import React from "react";
 
+import { Advance, Settings } from "./Upi";
+import { QrCode } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import {
   ArrowRight,
@@ -30,7 +32,7 @@ type Row = {
   day: string;
   time: string;
   status: string;
-  link: string;
+  payment?: { upi: string; payee: string } | null;
   amount: number;
   quoted?: number;
 };
@@ -281,7 +283,7 @@ export default function Home() {
   }
   const accountView = (v: string) => ["signin", "register", "mine"].includes(v);
   const ownerView = (v: string) =>
-    ["login", "desk", "manage", "edit"].includes(v);
+    ["login", "desk", "manage", "edit", "upi"].includes(v);
   useEffect(() => {
     reload();
     const token =
@@ -771,7 +773,7 @@ export default function Home() {
             <p>
               {demo
                 ? "Use this code under My booking in this tab. No live appointment was made."
-                : "Keep this private code to check your status and payment link under My booking."}
+                : "Keep this private code to check your status and UPI payment details under My booking."}
             </p>
             <code>{code}</code>
             {auth && (
@@ -834,7 +836,7 @@ export default function Home() {
             >
               <small>CLIENT AREA</small>
               <h3>{view === "register" ? "Create account" : "Welcome back"}</h3>
-              <p>Manage your appointments and find your payment links.</p>
+              <p>Manage your appointments and find your UPI payment details.</p>
               {view === "register" && (
                 <label>
                   Full name
@@ -934,15 +936,8 @@ export default function Home() {
                     Practice advance {money(x.amount)} · No payment required
                   </p>
                 )}
-                {x.link && (
-                  <a
-                    className="line"
-                    href={x.link}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Pay advance {money(x.amount)} <ArrowUpRight />
-                  </a>
+                {!demo && x.status === "Awaiting payment" && (
+                  <Advance payment={x.payment} amount={x.amount} />
                 )}
                 {x.status === "Confirmed" && (
                   <p>Advance verified · {money(x.amount)}</p>
@@ -994,7 +989,7 @@ export default function Home() {
             </form>
           </div>
         )}
-        {["desk", "manage", "edit"].includes(view) && (
+        {["desk", "manage", "edit", "upi"].includes(view) && (
           <>
             <div className="dashboardHead">
               <div>
@@ -1015,7 +1010,7 @@ export default function Home() {
               </button>
               <button
                 disabled={busy}
-                className={view !== "desk" ? "chosen" : ""}
+                className={["manage", "edit"].includes(view) ? "chosen" : ""}
                 onClick={() => {
                   switchView("manage");
                   reload();
@@ -1023,9 +1018,17 @@ export default function Home() {
               >
                 <ImagePlus /> Services
               </button>
+              <button
+                disabled={busy}
+                className={view === "upi" ? "chosen" : ""}
+                onClick={() => switchView("upi")}
+              >
+                <QrCode /> UPI settings
+              </button>
             </div>
           </>
         )}
+        {view === "upi" && <Settings ownerKey={key} demo={demo} />}
         {view === "manage" && (
           <>
             <div className="tools">
@@ -1127,18 +1130,13 @@ export default function Home() {
                           Advance (₹)
                           <input name="amount" required type="number" min="1" />
                         </label>
-                        <label>
-                          {demo ? (
-                            "Simulated payment · no money moves"
-                          ) : (
-                            <>
-                              Razorpay payment link
-                              <input name="link" type="url" required />
-                            </>
-                          )}
-                        </label>
+                        <p>
+                          {demo
+                            ? "Practice only. No money moves."
+                            : "Your saved UPI details will appear after approval."}
+                        </p>
                         <button disabled={busy} className="solid">
-                          Approve & share in My booking
+                          Approve & share UPI details
                         </button>
                       </form>
                     )}
@@ -1150,11 +1148,11 @@ export default function Home() {
                           confirm(
                             demo
                               ? "Simulate payment confirmation?"
-                              : "Verified the advance in Razorpay?",
+                              : "Have you verified the credited amount in your bank or UPI app?",
                           ) && run("update", { action: "confirm", id: x.id })
                         }
                       >
-                        Confirm verified payment
+                        Confirm receipt of {money(x.amount)}
                       </button>
                     )}
                     {x.status !== "Cancelled" && (
@@ -1162,7 +1160,7 @@ export default function Home() {
                         disabled={busy}
                         onClick={() =>
                           confirm(
-                            "Cancel this request? Disable any payment link in Razorpay first.",
+                            "Cancel this request? Check for any received payment first. Cancellation does not issue refunds.",
                           ) && run("update", { action: "cancel", id: x.id })
                         }
                       >
@@ -1176,16 +1174,11 @@ export default function Home() {
                     Practice advance {money(x.amount)} · No payment required
                   </p>
                 )}
-                {x.link && (
-                  <a
-                    className="line"
-                    href={x.link}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Pay advance {money(x.amount)} <ArrowUpRight />
-                  </a>
-                )}
+                {!demo &&
+                  view !== "desk" &&
+                  x.status === "Awaiting payment" && (
+                    <Advance payment={x.payment} amount={x.amount} />
+                  )}
                 {x.status === "Confirmed" && (
                   <p>Advance verified · {money(x.amount)}</p>
                 )}

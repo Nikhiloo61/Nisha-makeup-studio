@@ -270,8 +270,8 @@ export function Booking({
               {details.venue}
             </p>
             <p>
-              The studio will review your request before sharing an advance
-              payment link. No payment is due now.
+              The studio will review your request before sharing UPI payment
+              details. No payment is due now.
             </p>
           </>
         ))}
