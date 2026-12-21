@@ -302,7 +302,7 @@ export default function Home() {
         method: list || mine ? "GET" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(session && ["book", "mine", "logout"].includes(mode)
+          ...(session && (mine || ["book", "logout"].includes(mode))
             ? { "x-customer-session": session }
             : {}),
           ...(token && ["admin", "update", "save"].includes(mode)
@@ -699,7 +699,14 @@ export default function Home() {
             <div className="portrait">
               <img src="/look3.webp" alt="Peach glow makeup" />
             </div>
-            <form onSubmit={(e) => run(view, { ...values(e), action: view })}>
+            <form
+              onSubmit={(e) =>
+                run(view, {
+                  ...values(e),
+                  action: view === "signin" ? "login" : "register",
+                })
+              }
+            >
               <small>CLIENT AREA</small>
               <h3>{view === "register" ? "Create account" : "Welcome back"}</h3>
               <p>Manage your appointments and find your payment links.</p>
