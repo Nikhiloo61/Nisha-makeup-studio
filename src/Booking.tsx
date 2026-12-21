@@ -1,3 +1,4 @@
+import { reserved } from "./practice";
 import React, { useState, useEffect } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check } from "lucide-react";
 import { times, today } from "./menu";
@@ -33,9 +34,9 @@ export function Booking({
     [status, update] = useState(""),
     [attempt, refresh] = useState(0);
   const [details, set] = useState({
-    name: client?.name || "",
-    phone: "",
-    venue: "",
+    name: demo ? "Demo client" : client?.name || "",
+    phone: demo ? "0000000000" : "",
+    venue: demo ? "Demo studio" : "",
   });
   const service = services.find((s: any) => s.name === choice) || services[0];
   function move(i: number) {
@@ -54,7 +55,7 @@ export function Booking({
     const abort = new AbortController();
     async function check() {
       try {
-        let taken: string[] = [];
+        let taken: string[] = demo ? reserved(day) : [];
         if (!demo) {
           const r = await fetch("/api/appointments?day=" + day, {
             signal: abort.signal,
@@ -90,7 +91,7 @@ export function Booking({
         e.preventDefault();
         if (!valid || busy) return;
         if (step < 2) {
-          move(demo ? 2 : step + 1);
+          move(step + 1);
           return;
         }
         onSubmit({
@@ -110,8 +111,8 @@ export function Booking({
         }
       </h3>
       <div className="progress">
-        {["Date & time", ...(demo ? [] : ["Details"]), "Review"].map((n, i) => {
-          const pos = demo && i === 1 ? 2 : i;
+        {["Date & time", "Details", "Review"].map((n, i) => {
+          const pos = i;
           return (
             <button
               key={n}
@@ -210,9 +211,9 @@ export function Booking({
               ))}
             </div>
           )}
-          {!auth && !demo && (
+          {!auth && (
             <button type="button" className="line" onClick={onSignIn}>
-              Sign in to save bookings
+              {demo ? "Try the client dashboard" : "Sign in to save bookings"}
             </button>
           )}
         </>
@@ -225,6 +226,7 @@ export function Booking({
               autoComplete="name"
               required
               maxLength={80}
+              readOnly={demo}
               value={details.name}
               onChange={(e) => set({ ...details, name: e.target.value })}
             />
@@ -238,6 +240,7 @@ export function Booking({
               pattern="[0-9]{10}"
               autoComplete="tel-national"
               placeholder="10 digits"
+              readOnly={demo}
               value={details.phone}
               onChange={(e) => set({ ...details, phone: e.target.value })}
             />
@@ -247,6 +250,7 @@ export function Booking({
             <input
               required
               maxLength={110}
+              readOnly={demo}
               value={details.venue}
               onChange={(e) => set({ ...details, venue: e.target.value })}
             />
@@ -278,11 +282,7 @@ export function Booking({
       )}
       <div className="next">
         {step > 0 && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => move(demo ? 0 : step - 1)}
-          >
+          <button type="button" disabled={busy} onClick={() => move(step - 1)}>
             <ArrowLeft /> Back
           </button>
         )}
@@ -291,9 +291,9 @@ export function Booking({
             ? "Sending…"
             : step === 2
               ? demo
-                ? "Finish demo"
+                ? "Simulate request"
                 : "Send request"
-              : step === 1 || demo
+              : step === 1
                 ? "Review"
                 : "Continue"}
           <ArrowRight />

@@ -1,3 +1,4 @@
+import { practice, practiceMenu, liveSite } from "./practice";
 import { Booking, demo } from "./Booking";
 import { Heart, Pause, Play } from "lucide-react";
 import React from "react";
@@ -261,7 +262,8 @@ export default function Home() {
   async function reload() {
     if (demo) {
       setLoading(false);
-      return defaults;
+      setServices(practiceMenu(defaults));
+      return practiceMenu(defaults);
     }
     try {
       const r = await fetch(api + "?catalog=1");
@@ -282,14 +284,16 @@ export default function Home() {
     ["login", "desk", "manage", "edit"].includes(v);
   useEffect(() => {
     reload();
-    if (demo) return;
-    const token = sessionStorage.getItem("nishaSession") || "";
+    const token =
+      sessionStorage.getItem(demo ? "practiceSession" : "nishaSession") || "";
     if (token) setAuth(token);
     const route = () => {
       if (location.hash === "#owner") open("login");
       else if (location.hash === "#account") {
         open("signin");
-        const saved = sessionStorage.getItem("nishaSession");
+        const saved = sessionStorage.getItem(
+          demo ? "practiceSession" : "nishaSession",
+        );
         if (saved) run("mine", {}, saved);
       } else if (dialog.current?.open) dialog.current.close();
     };
@@ -328,12 +332,12 @@ export default function Home() {
     dialog.current?.scrollTo(0, 0);
   }
   async function run(mode: string, data: any = {}, session = auth) {
-    if (demo) return;
     W(true);
     E("");
     A("");
     const token = data.key || key;
     async function req(list = false, mine = false) {
+      if (demo) return practice(mode, data, list, mine, services, !!session);
       const r = await fetch(api + (mine ? "?mine=1" : list ? "?admin=1" : ""), {
         method: list || mine ? "GET" : "POST",
         headers: {
@@ -350,7 +354,7 @@ export default function Home() {
       const d: any = await r.json();
       if (!r.ok) {
         if (r.status === 401 && session) {
-          sessionStorage.removeItem("nishaSession");
+          sessionStorage.removeItem(demo ? "practiceSession" : "nishaSession");
           setAuth("");
           setClient(null);
           V("signin");
@@ -368,7 +372,7 @@ export default function Home() {
       }
       if (mode === "logout") {
         await req();
-        sessionStorage.removeItem("nishaSession");
+        sessionStorage.removeItem(demo ? "practiceSession" : "nishaSession");
         setAuth("");
         setClient(null);
         C("");
@@ -378,7 +382,10 @@ export default function Home() {
         if (mode !== "mine") {
           const result = await req();
           session = result.token;
-          sessionStorage.setItem("nishaSession", session);
+          sessionStorage.setItem(
+            demo ? "practiceSession" : "nishaSession",
+            session,
+          );
           setAuth(session);
         }
         setClient(await req(false, true));
@@ -420,7 +427,10 @@ export default function Home() {
     <>
       {demo && (
         <div className="demo">
-          Personal design demo · Sample services and times only
+          Interactive portfolio · Changes reset on refresh.{" "}
+          <a href={liveSite}>
+            Open live website <ArrowUpRight />
+          </a>
         </div>
       )}
       <header>
@@ -432,7 +442,7 @@ export default function Home() {
           <a href="#services">Services</a>
           <a href="#portfolio">Portfolio</a>
           <a href="#about">About</a>
-          {!demo && (
+          {
             <>
               {" "}
               <button onClick={() => open("track")}>My booking</button>
@@ -440,11 +450,17 @@ export default function Home() {
                 {auth ? "Dashboard" : "Sign in"}
               </button>
             </>
-          )}{" "}
+          }{" "}
         </nav>
-        <button className="solid" onClick={() => open("book")}>
-          Book now <ArrowUpRight />
-        </button>
+        {demo ? (
+          <a className="solid" href={liveSite}>
+            Open live website <ArrowUpRight />
+          </a>
+        ) : (
+          <button className="solid" onClick={() => open("book")}>
+            Book now <ArrowUpRight />
+          </button>
+        )}
         <button className="mobile" aria-label="Menu" onClick={() => N(!nav)}>
           {nav ? <X /> : <Menu />}
         </button>
@@ -465,13 +481,27 @@ export default function Home() {
               between.
             </p>
             <div className="actions">
-              <button className="solid" onClick={() => open("book")}>
-                <CalendarDays />
-                Book appointment
-              </button>
-              <a className="line" href="#portfolio">
-                View portfolio <ArrowUpRight />
-              </a>
+              {demo ? (
+                <>
+                  <a className="solid" href={liveSite}>
+                    Open live website <ArrowUpRight />
+                  </a>
+                  <button className="line" onClick={() => open("book")}>
+                    Try booking demo
+                  </button>
+                </>
+              ) : (
+                <>
+                  {" "}
+                  <button className="solid" onClick={() => open("book")}>
+                    <CalendarDays />
+                    Book appointment
+                  </button>
+                  <a className="line" href="#portfolio">
+                    View portfolio <ArrowUpRight />
+                  </a>
+                </>
+              )}{" "}
             </div>
             <div className="location">
               <MapPin /> Chandigarh, India <b>·</b> Available for travel
@@ -649,7 +679,9 @@ export default function Home() {
       </main>
       <footer>
         Nisha Makeover
-        {!demo && <button onClick={() => portal("owner")}>Owner login</button>}
+        <button onClick={() => portal("owner")}>
+          {demo ? "Owner demo" : "Owner login"}
+        </button>
       </footer>
       <dialog
         ref={dialog}
@@ -676,6 +708,23 @@ export default function Home() {
         </button>
         {!accountView(view) && !ownerView(view) && (
           <small>NISHA MAKEOVER</small>
+        )}
+        {demo && (
+          <div className="practiceNote">
+            Practice mode only ·{" "}
+            <a
+              href={
+                liveSite +
+                (ownerView(view)
+                  ? "#owner"
+                  : accountView(view)
+                    ? "#account"
+                    : "")
+              }
+            >
+              Open live website <ArrowUpRight />
+            </a>
+          </div>
         )}
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
@@ -708,9 +757,7 @@ export default function Home() {
             initial={service}
             client={client}
             auth={auth}
-            onSubmit={(data: any) =>
-              demo ? switchView("done") : run("book", data)
-            }
+            onSubmit={(data: any) => run("book", data)}
             busy={busy}
             onSignIn={() => switchView("signin")}
             loading={loading}
@@ -718,21 +765,13 @@ export default function Home() {
             retry={reload}
           />
         )}
-        {view === "done" && (
-          <>
-            <h3>Demo complete</h3>
-            <p>This was a practice request. No booking was made.</p>
-            <button className="solid" onClick={() => dialog.current?.close()}>
-              Back to looks
-            </button>
-          </>
-        )}
         {view === "saved" && (
           <>
             <h3>Request received</h3>
             <p>
-              Keep this private code to check your status and payment link under
-              My booking.
+              {demo
+                ? "Use this code under My booking in this tab. No live appointment was made."
+                : "Keep this private code to check your status and payment link under My booking."}
             </p>
             <code>{code}</code>
             {auth && (
@@ -760,7 +799,7 @@ export default function Home() {
           >
             <h3>My booking</h3>
             <label>
-              Private booking code
+              {demo ? "Practice booking code" : "Private booking code"}
               <input name="id" required defaultValue={code} />
             </label>
             <button className="solid" disabled={busy}>
@@ -768,7 +807,19 @@ export default function Home() {
             </button>
           </form>
         )}
-        {(view === "signin" || view === "register") && (
+        {demo && view === "signin" && (
+          <>
+            <h3>Client dashboard</h3>
+            <p>Explore sample bookings without entering a password.</p>
+            <button className="solid" onClick={() => run("signin")}>
+              Try client dashboard
+            </button>
+            <a className="line" href={liveSite + "#account"}>
+              Live sign-in or registration <ArrowUpRight />
+            </a>
+          </>
+        )}
+        {!demo && (view === "signin" || view === "register") && (
           <div className="access" key={view}>
             <div className="portrait">
               <img src="/look3.webp" alt="Peach glow makeup" />
@@ -859,7 +910,7 @@ export default function Home() {
             <div className="tools">
               <button className="solid" onClick={() => open("book")}>
                 <CalendarDays />
-                Book appointment
+                {demo ? "Try booking" : "Book appointment"}
               </button>
               <button disabled={busy} onClick={dashboard}>
                 Refresh
@@ -878,6 +929,11 @@ export default function Home() {
                 <h3>{x.service}</h3>
                 {x.day} · {x.time} IST · {x.venue}
                 <p>Starting price at booking {money(x.quoted)}</p>
+                {demo && x.status === "Awaiting payment" && (
+                  <p>
+                    Practice advance {money(x.amount)} · No payment required
+                  </p>
+                )}
                 {x.link && (
                   <a
                     className="line"
@@ -898,7 +954,22 @@ export default function Home() {
             </button>
           </>
         )}
-        {view === "login" && (
+        {demo && view === "login" && (
+          <>
+            <h3>Owner dashboard</h3>
+            <p>
+              Practise adding services and approving requests in this tab. Use
+              sample images only.
+            </p>
+            <button className="solid" onClick={() => run("admin")}>
+              Try owner dashboard
+            </button>
+            <a className="line" href={liveSite + "#owner"}>
+              Live owner login <ArrowUpRight />
+            </a>
+          </>
+        )}
+        {!demo && view === "login" && (
           <div className="access">
             <div className="portrait">
               <img src="/look0.webp" alt="Bridal makeup" />
@@ -1057,8 +1128,14 @@ export default function Home() {
                           <input name="amount" required type="number" min="1" />
                         </label>
                         <label>
-                          Razorpay payment link
-                          <input name="link" type="url" required />
+                          {demo ? (
+                            "Simulated payment · no money moves"
+                          ) : (
+                            <>
+                              Razorpay payment link
+                              <input name="link" type="url" required />
+                            </>
+                          )}
                         </label>
                         <button disabled={busy} className="solid">
                           Approve & share in My booking
@@ -1070,8 +1147,11 @@ export default function Home() {
                         className="solid"
                         disabled={busy}
                         onClick={() =>
-                          confirm("Verified the advance in Razorpay?") &&
-                          run("update", { action: "confirm", id: x.id })
+                          confirm(
+                            demo
+                              ? "Simulate payment confirmation?"
+                              : "Verified the advance in Razorpay?",
+                          ) && run("update", { action: "confirm", id: x.id })
                         }
                       >
                         Confirm verified payment
@@ -1090,6 +1170,11 @@ export default function Home() {
                       </button>
                     )}
                   </>
+                )}
+                {demo && x.status === "Awaiting payment" && (
+                  <p>
+                    Practice advance {money(x.amount)} · No payment required
+                  </p>
                 )}
                 {x.link && (
                   <a
