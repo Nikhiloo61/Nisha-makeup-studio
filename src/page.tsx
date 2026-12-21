@@ -1,3 +1,5 @@
+import { Booking, demo } from "./Booking";
+import { Heart, Pause, Play } from "lucide-react";
 import React from "react";
 
 import { useRef, useState, useEffect } from "react";
@@ -14,7 +16,7 @@ import {
   LogOut,
   Pencil,
 } from "lucide-react";
-import { menu, times, today } from "./menu";
+import { menu } from "./menu";
 const titles = ["Rose bridal", "Bronze satin", "Classic ruby", "Peach glow"];
 const api = "/api/appointments";
 const money = (n: number) => "₹" + n.toLocaleString("en-IN");
@@ -196,8 +198,6 @@ export default function Home() {
     [view, V] = useState(""),
     [nav, N] = useState(false),
     [service, S] = useState("Bridal"),
-    [day, D] = useState(""),
-    [blocked, B] = useState<string[]>([]),
     [error, E] = useState(""),
     [busy, W] = useState(false),
     [items, I] = useState<Row[]>([]),
@@ -212,7 +212,57 @@ export default function Home() {
     [auth, setAuth] = useState(""),
     [catalogError, warn] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [saved, save] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("nisha-hearts") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [only, filterSaved] = useState(false),
+    [order, sort] = useState("featured"),
+    [budget, limit] = useState(""),
+    [pause, stop] = useState(
+      () =>
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
+        false,
+    ),
+    [hover, hold] = useState(false);
+  const touch = useRef(0);
+  const visible = services
+    .filter(
+      (x) =>
+        (!only || saved.includes(x.id)) &&
+        (!budget || x.price <= Number(budget)),
+    )
+    .sort((a, b) =>
+      order === "featured"
+        ? 0
+        : order === "low"
+          ? a.price - b.price
+          : b.price - a.price,
+    );
+  function toggle(id: string) {
+    const next = saved.includes(id)
+      ? saved.filter((k) => k !== id)
+      : [...saved, id];
+    save(next);
+    try {
+      localStorage.setItem("nisha-hearts", JSON.stringify(next));
+    } catch {}
+  }
+  useEffect(() => {
+    if (view || pause || hover) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) s((i) => (i + 1) % 4);
+    }, 6500);
+    return () => clearInterval(timer);
+  }, [view, pause, hover, slide]);
   async function reload() {
+    if (demo) {
+      setLoading(false);
+      return defaults;
+    }
     try {
       const r = await fetch(api + "?catalog=1");
       const result: any = await r.json();
@@ -232,6 +282,7 @@ export default function Home() {
     ["login", "desk", "manage", "edit"].includes(v);
   useEffect(() => {
     reload();
+    if (demo) return;
     const token = sessionStorage.getItem("nishaSession") || "";
     if (token) setAuth(token);
     const route = () => {
@@ -276,23 +327,8 @@ export default function Home() {
     dialog.current?.showModal();
     dialog.current?.scrollTo(0, 0);
   }
-  useEffect(() => {
-    if (!day || view !== "book") return;
-    let live = true;
-    B(times);
-    fetch(api + "?day=" + day)
-      .then((r) => r.json())
-      .then((d: any) => {
-        if (live) B(d.unavailable);
-      })
-      .catch(() => {
-        if (live) E("Unable to load times. Please try again.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [day, view]);
   async function run(mode: string, data: any = {}, session = auth) {
+    if (demo) return;
     W(true);
     E("");
     A("");
@@ -353,7 +389,6 @@ export default function Home() {
         const d = await req();
         C(d.id);
         V("saved");
-        D("");
       }
       if (mode === "track") {
         I([await req()]);
@@ -383,6 +418,11 @@ export default function Home() {
   );
   return (
     <>
+      {demo && (
+        <div className="demo">
+          Personal design demo · Sample services and times only
+        </div>
+      )}
       <header>
         <a className="logo" href="#home">
           NISHA<small>MAKEOVER</small>
@@ -392,10 +432,15 @@ export default function Home() {
           <a href="#services">Services</a>
           <a href="#portfolio">Portfolio</a>
           <a href="#about">About</a>
-          <button onClick={() => open("track")}>My booking</button>
-          <button onClick={() => portal("account")}>
-            {auth ? "Dashboard" : "Sign in"}
-          </button>
+          {!demo && (
+            <>
+              {" "}
+              <button onClick={() => open("track")}>My booking</button>
+              <button onClick={() => portal("account")}>
+                {auth ? "Dashboard" : "Sign in"}
+              </button>
+            </>
+          )}{" "}
         </nav>
         <button className="solid" onClick={() => open("book")}>
           Book now <ArrowUpRight />
@@ -432,12 +477,27 @@ export default function Home() {
               <MapPin /> Chandigarh, India <b>·</b> Available for travel
             </div>
           </div>
-          <div className="feature">
+          <div
+            className="feature"
+            onMouseEnter={() => hold(true)}
+            onMouseLeave={() => hold(false)}
+            onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
+            onTouchEnd={(e) => {
+              const dx = e.changedTouches[0].clientX - touch.current;
+              if (Math.abs(dx) > 60) s((slide + (dx < 0 ? 1 : 3)) % 4);
+            }}
+          >
             {photo(slide)}
             <div className="controls">
               <small>
                 0{slide + 1} <span /> 04
               </small>
+              <button
+                aria-label={pause ? "Play slideshow" : "Pause slideshow"}
+                onClick={() => stop(!pause)}
+              >
+                {pause ? <Play /> : <Pause />}
+              </button>
               <button
                 aria-label="Previous look"
                 onClick={() => s((slide + 3) % 4)}
@@ -458,16 +518,96 @@ export default function Home() {
           {catalogError && (
             <button onClick={reload}>Prices unavailable. Retry</button>
           )}
-          <div className="cards">
-            {services.map(({ name, price, image }, i) => (
-              <button key={name} onClick={() => open("book", i)}>
-                <img src={image} alt={name + " makeup"} />
-                <strong>
-                  {name}
-                  <ArrowUpRight />
-                </strong>
-                From {money(price)}
+          <div className="explore">
+            <div>
+              <button
+                className={!only ? "active" : ""}
+                onClick={() => filterSaved(false)}
+              >
+                All services
               </button>
+              <button
+                className={only ? "active" : ""}
+                onClick={() => filterSaved(true)}
+              >
+                <Heart /> Saved ({saved.length})
+              </button>
+            </div>
+            <div>
+              <select
+                aria-label="Maximum starting price"
+                value={budget}
+                onChange={(e) => limit(e.target.value)}
+              >
+                <option value="">All budgets</option>
+                {[5000, 10000, 15000, 20000, 30000].map((n) => (
+                  <option key={n} value={n}>
+                    Up to {money(n)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Sort services"
+                value={order}
+                onChange={(e) => sort(e.target.value)}
+              >
+                <option value="featured">Featured</option>
+                <option value="low">Price: low to high</option>
+                <option value="high">Price: high to low</option>
+              </select>
+            </div>
+          </div>
+          {!visible.length && (
+            <div className="empty">
+              <Heart />
+              <p>
+                {only && !saved.length
+                  ? "Tap a heart to save a look on this device."
+                  : "No services match your selection."}
+              </p>
+              <button
+                className="line"
+                onClick={() => {
+                  limit("");
+                  filterSaved(false);
+                }}
+              >
+                See all services
+              </button>
+            </div>
+          )}
+          <div className="cards">
+            {visible.map((item) => (
+              <div key={item.id} className="look">
+                <button
+                  className="selectlook"
+                  onClick={() => open("book", services.indexOf(item))}
+                >
+                  <div className="frame">
+                    <img
+                      loading="lazy"
+                      src={item.image}
+                      alt={item.name + " makeup"}
+                    />
+                    <div>
+                      Choose this look <ArrowUpRight />
+                    </div>
+                  </div>
+                  <strong>
+                    {item.name}
+                    <ArrowUpRight />
+                  </strong>
+                  From {money(item.price)}
+                </button>
+                <button
+                  aria-label={"Save " + item.name}
+                  className="heart"
+                  aria-pressed={saved.includes(item.id)}
+                  onClick={() => toggle(item.id)}
+                >
+                  <Heart />
+                </button>
+              </div>
             ))}
           </div>
         </section>
@@ -509,7 +649,7 @@ export default function Home() {
       </main>
       <footer>
         Nisha Makeover
-        <button onClick={() => portal("owner")}>Owner login</button>
+        {!demo && <button onClick={() => portal("owner")}>Owner login</button>}
       </footer>
       <dialog
         ref={dialog}
@@ -542,116 +682,50 @@ export default function Home() {
         {view === "light" && (
           <>
             <h3>{titles[slide]}</h3>
-            {photo(slide)}
+            <div className="zoom">
+              {photo(slide)}
+              <button
+                aria-label="Previous photo"
+                onClick={() => s((slide + 3) % 4)}
+              >
+                <ArrowLeft />
+              </button>
+              <button
+                aria-label="Next photo"
+                onClick={() => s((slide + 1) % 4)}
+              >
+                <ArrowRight />
+              </button>
+            </div>
             <button className="solid" onClick={() => open("book", slide)}>
               Book this look
             </button>
           </>
         )}
         {view === "book" && (
-          <form onSubmit={(e) => run("book", values(e))}>
-            <h3>Request appointment</h3>
-            {auth ? (
-              <p>Booking with your account</p>
-            ) : (
-              <button
-                type="button"
-                className="line"
-                onClick={() => switchView("signin")}
-              >
-                Sign in to save bookings to your dashboard
-              </button>
-            )}
-            {catalogError && (
-              <button type="button" onClick={reload}>
-                Reload service prices
-              </button>
-            )}
-            <label>
-              Makeup service
-              <select
-                name="service"
-                value={service}
-                onChange={(e) => S(e.target.value)}
-              >
-                {services.map(({ name: n, price: p }) => (
-                  <option key={n} value={n}>
-                    {n} · from {money(p)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p>{services.find((m) => m.name === service)?.description}</p>
-            <div className="pair">
-              <label>
-                Event date
-                <input
-                  type="date"
-                  required
-                  name="day"
-                  min={today()}
-                  value={day}
-                  onChange={(e) => D(e.target.value)}
-                />
-              </label>
-              <label>
-                Start time (IST)
-                <select
-                  key={day + blocked.join()}
-                  required
-                  name="time"
-                  defaultValue=""
-                >
-                  <option value="">Select time</option>
-                  {times.map((t) => (
-                    <option
-                      disabled={
-                        !day ||
-                        blocked.includes(t) ||
-                        Date.parse(day + "T" + t + ":00+05:30") <= Date.now()
-                      }
-                      key={t}
-                    >
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <label>
-              Full name
-              <input
-                required
-                name="name"
-                defaultValue={client?.name || ""}
-                maxLength={80}
-              />
-            </label>
-            <label>
-              Mobile number (+91)
-              <input
-                required
-                name="phone"
-                type="tel"
-                pattern="[0-9]{10}"
-                placeholder="10 digits"
-              />
-            </label>
-            <label>
-              Venue and city
-              <input required name="venue" maxLength={110} />
-            </label>
-            <p>
-              The studio reviews each request before sharing an advance payment
-              link.
-            </p>
-            <button
-              disabled={busy || loading || catalogError}
-              className="solid"
-            >
-              Send request <ArrowRight />
+          <Booking
+            services={services}
+            initial={service}
+            client={client}
+            auth={auth}
+            onSubmit={(data: any) =>
+              demo ? switchView("done") : run("book", data)
+            }
+            busy={busy}
+            onSignIn={() => switchView("signin")}
+            loading={loading}
+            failed={catalogError}
+            retry={reload}
+          />
+        )}
+        {view === "done" && (
+          <>
+            <h3>Demo complete</h3>
+            <p>This was a practice request. No booking was made.</p>
+            <button className="solid" onClick={() => dialog.current?.close()}>
+              Back to looks
             </button>
-          </form>
+          </>
         )}
         {view === "saved" && (
           <>

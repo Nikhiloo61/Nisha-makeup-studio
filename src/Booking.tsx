@@ -1,0 +1,304 @@
+import React, { useState, useEffect } from "react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check } from "lucide-react";
+import { times, today } from "./menu";
+export const demo = import.meta.env.VITE_STUDIO_DEMO === "true";
+const fmt = (value: number) => "₹" + value.toLocaleString("en-IN");
+const label = (day: string) =>
+  new Date(day + "T12:00:00Z").toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+const clock = (t: string) => Number(t.slice(0, 2)) % 12 || 12;
+const timeLabel = (t: string) =>
+  clock(t) + ":00 " + (Number(t.slice(0, 2)) >= 12 ? "PM" : "AM");
+export function Booking({
+  services,
+  initial,
+  client,
+  auth,
+  onSubmit,
+  busy,
+  onSignIn,
+  loading,
+  failed,
+  retry,
+}: any) {
+  const [step, go] = useState(0),
+    [choice, pick] = useState(initial),
+    [day, date] = useState(""),
+    [slot, choose] = useState(""),
+    [free, setFree] = useState<string[]>([]),
+    [status, update] = useState(""),
+    [attempt, refresh] = useState(0);
+  const [details, set] = useState({
+    name: client?.name || "",
+    phone: "",
+    venue: "",
+  });
+  const service = services.find((s: any) => s.name === choice) || services[0];
+  function move(i: number) {
+    go(i);
+    document.querySelector("dialog")?.scrollTo(0, 0);
+  }
+  function setDate(d: string) {
+    date(d);
+    choose("");
+    setFree([]);
+    update(d ? "pending" : "");
+    refresh((x) => x + 1);
+  }
+  useEffect(() => {
+    if (!day) return;
+    const abort = new AbortController();
+    async function check() {
+      try {
+        let taken: string[] = [];
+        if (!demo) {
+          const r = await fetch("/api/appointments?day=" + day, {
+            signal: abort.signal,
+            cache: "no-store",
+          });
+          if (!r.ok) throw Error();
+          taken = (await r.json()).unavailable;
+        }
+        const available = times.filter(
+          (t) =>
+            !taken.includes(t) &&
+            Date.parse(day + "T" + t + ":00+05:30") > Date.now(),
+        );
+        if (!abort.signal.aborted) {
+          setFree(available);
+          update("ready");
+        }
+      } catch {
+        if (!abort.signal.aborted) update("error");
+      }
+    }
+    check();
+    return () => abort.abort();
+  }, [day, attempt]);
+  const days = Array.from({ length: 7 }, (_, i) =>
+    new Date(Date.parse(today()) + 86400000 * i).toISOString().slice(0, 10),
+  );
+  const valid = slot && free.includes(slot) && !loading && !failed;
+  return (
+    <form
+      className="wizard"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valid || busy) return;
+        if (step < 2) {
+          move(demo ? 2 : step + 1);
+          return;
+        }
+        onSubmit({
+          ...details,
+          day,
+          time: slot,
+          service: service.name,
+          price: service.price,
+        });
+      }}
+    >
+      <h3>
+        {
+          ["Choose your appointment", "Your details", "Review your request"][
+            step
+          ]
+        }
+      </h3>
+      <div className="progress">
+        {["Date & time", ...(demo ? [] : ["Details"]), "Review"].map((n, i) => {
+          const pos = demo && i === 1 ? 2 : i;
+          return (
+            <button
+              key={n}
+              type="button"
+              aria-current={step === pos ? "step" : undefined}
+              disabled={pos >= step || busy}
+              onClick={() => move(pos)}
+            >
+              {pos < step ? <Check /> : i + 1} {n}
+            </button>
+          );
+        })}
+      </div>
+      <div className="summary">
+        <img src={service.image} alt="" />
+        <div>
+          <b>{service.name}</b>
+          <p>From {fmt(service.price)}</p>
+          {step > 0 && (
+            <div>
+              {label(day)} · {timeLabel(slot)} IST
+            </div>
+          )}
+        </div>
+      </div>
+      {step === 0 && (
+        <>
+          <label>
+            Makeup service
+            <select value={service.name} onChange={(e) => pick(e.target.value)}>
+              {services.map((s: any) => (
+                <option key={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </label>
+          <p>{service.description}</p>
+          <label>
+            Event date
+            <input
+              type="date"
+              min={today()}
+              required
+              value={day}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <div className="datebar">
+            {days.map((d) => (
+              <button
+                type="button"
+                key={d}
+                aria-label={label(d)}
+                aria-pressed={d === day}
+                onClick={() => setDate(d)}
+              >
+                {label(d).slice(0, 3)}
+                <b>{Number(d.slice(-2))}</b>
+              </button>
+            ))}
+          </div>
+          <div aria-live="polite">
+            {!day ? (
+              "Pick a date to see start times."
+            ) : status === "error" ? (
+              <button
+                type="button"
+                className="line"
+                onClick={() => setDate(day)}
+              >
+                Unable to check availability. Retry
+              </button>
+            ) : status === "pending" ? (
+              "Checking availability…"
+            ) : free.length ? (
+              demo ? (
+                "Sample times (IST)"
+              ) : (
+                "Available start times (IST)"
+              )
+            ) : (
+              "No slots available. Try another date."
+            )}
+          </div>
+          {status === "ready" && (
+            <div className="slots">
+              {times.map((t) => (
+                <button
+                  type="button"
+                  disabled={!free.includes(t)}
+                  aria-pressed={slot === t}
+                  key={t}
+                  onClick={() => choose(t)}
+                >
+                  {timeLabel(t)}
+                </button>
+              ))}
+            </div>
+          )}
+          {!auth && !demo && (
+            <button type="button" className="line" onClick={onSignIn}>
+              Sign in to save bookings
+            </button>
+          )}
+        </>
+      )}
+      {step === 1 && (
+        <>
+          <label>
+            Full name
+            <input
+              autoComplete="name"
+              required
+              maxLength={80}
+              value={details.name}
+              onChange={(e) => set({ ...details, name: e.target.value })}
+            />
+          </label>
+          <label>
+            Mobile number (+91)
+            <input
+              type="tel"
+              inputMode="numeric"
+              required
+              pattern="[0-9]{10}"
+              autoComplete="tel-national"
+              placeholder="10 digits"
+              value={details.phone}
+              onChange={(e) => set({ ...details, phone: e.target.value })}
+            />
+          </label>
+          <label>
+            Venue and city
+            <input
+              required
+              maxLength={110}
+              value={details.venue}
+              onChange={(e) => set({ ...details, venue: e.target.value })}
+            />
+          </label>
+        </>
+      )}
+      {step === 2 &&
+        (demo ? (
+          <p>Practice only. No appointment or payment will be created.</p>
+        ) : (
+          <>
+            <p>
+              <b>{details.name}</b>
+              <br />
+              +91 {details.phone}
+              <br />
+              {details.venue}
+            </p>
+            <p>
+              The studio will review your request before sharing an advance
+              payment link. No payment is due now.
+            </p>
+          </>
+        ))}
+      {failed && (
+        <button type="button" onClick={retry}>
+          Retry loading services
+        </button>
+      )}
+      <div className="next">
+        {step > 0 && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => move(demo ? 0 : step - 1)}
+          >
+            <ArrowLeft /> Back
+          </button>
+        )}
+        <button type="submit" disabled={!valid || busy} className="solid">
+          {busy
+            ? "Sending…"
+            : step === 2
+              ? demo
+                ? "Finish demo"
+                : "Send request"
+              : step === 1 || demo
+                ? "Review"
+                : "Continue"}
+          <ArrowRight />
+        </button>
+      </div>
+    </form>
+  );
+}

@@ -642,3 +642,246 @@ nav {
     height: 155px;
   }
 }
+.demo {
+  background: #552132;
+  color: #fff;
+  text-align: center;
+  padding: 8px;
+  font-size: 13px;
+}
+.explore,
+.explore > div,
+.progress,
+.datebar,
+.slots,
+.next,
+.summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.explore {
+  justify-content: space-between;
+  margin: 0 0 27px;
+  flex-wrap: wrap;
+}
+.explore button,
+.explore select,
+.slots button,
+.datebar button {
+  border-radius: 30px;
+  background: transparent;
+  padding: 10px 16px;
+  min-height: 44px;
+  font-size: 14px;
+  border: 1px solid #d8c6c4;
+  margin: 0;
+  width: auto;
+}
+.explore button.active,
+.wizard [aria-pressed="true"] {
+  color: white;
+  background: #592032;
+  border-color: #592032;
+}
+.look,
+.frame,
+.zoom {
+  position: relative;
+  overflow: hidden;
+}
+.selectlook {
+  width: 100%;
+}
+.frame img {
+  transition: transform 0.55s ease;
+}
+.selectlook:hover img {
+  transform: scale(1.045);
+}
+.frame div {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  position: absolute;
+  bottom: 14px;
+  left: 7%;
+  right: 7%;
+  background: #fffaf4ee;
+  color: #44222c;
+  border-radius: 30px;
+  padding: 12px;
+  transform: translateY(145%);
+  transition: transform 0.3s;
+}
+.selectlook:is(:hover, :focus-visible) .frame div {
+  transform: translateY(0);
+}
+.cards .heart,
+.zoom button {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  background: #fffaf6ee;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  color: #582131;
+  margin: 0 !important;
+  box-shadow: 0 3px 15px #32132020;
+}
+.heart[aria-pressed="true"] svg {
+  fill: #923951;
+  stroke: #923951;
+}
+.heart:hover {
+  transform: scale(1.08);
+}
+.zoom button {
+  top: 44%;
+}
+.zoom button:first-of-type {
+  left: 13px;
+}
+.empty {
+  padding: 36px;
+  background: #faf0eb;
+}
+.look strong {
+  overflow-wrap: anywhere;
+}
+.feature {
+  touch-action: pan-y;
+}
+.wizard .progress {
+  border-bottom: 1px solid #e3d5d3;
+  margin-bottom: 20px;
+  gap: 0;
+}
+.progress button {
+  flex: 1;
+  margin: 0 !important;
+  font-size: 13px;
+  padding: 10px 0;
+  min-height: 48px;
+  color: #75555a;
+  border-bottom: 2px solid transparent;
+}
+.progress button[aria-current] {
+  opacity: 1;
+  border-color: #772d43;
+  font-weight: bold;
+  color: #592032;
+}
+.summary {
+  padding: 12px;
+  background: #f8ede7;
+  gap: 16px;
+  margin-bottom: 15px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.summary img {
+  width: 68px;
+  height: 75px;
+  border-radius: 8px;
+}
+.summary p {
+  margin: 1px 0;
+}
+.summary b {
+  font: 24px Georgia;
+}
+.datebar,
+.slots {
+  gap: 6px;
+  margin: 12px 0 18px;
+}
+.wizard .datebar button,
+.wizard .slots button {
+  border-radius: 10px;
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+  padding: 9px 1px;
+  font-size: 12px;
+}
+.datebar button {
+  flex-direction: column;
+  gap: 4px;
+}
+.datebar b {
+  font-size: 16px;
+}
+.slots button:disabled {
+  text-decoration: line-through;
+}
+.next {
+  margin-top: 15px;
+  justify-content: space-between;
+}
+.next .solid {
+  flex: 1;
+}
+dialog:has(.wizard) {
+  width: min(530px, 95vw);
+}
+dialog[open] {
+  animation: reveal 0.25s ease-out;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (max-width: 760px) {
+  .explore > div {
+    width: 100%;
+    justify-content: center;
+    gap: 8px;
+  }
+  .explore button,
+  .explore select {
+    font-size: 13px;
+    padding: 9px;
+    max-width: 49%;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .cards .heart {
+    width: 35px;
+    height: 35px;
+    top: 8px;
+    right: 8px;
+  }
+  .frame div {
+    display: none;
+  }
+  .datebar {
+    gap: 3px;
+  }
+  .wizard .slots button {
+    font-size: 11px;
+  }
+  .controls {
+    gap: 8px;
+  }
+  .controls span {
+    width: 44px;
+  }
+  .progress button {
+    font-size: 12px;
+  }
+  .wizard h3 {
+    font-size: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open] {
+    animation: none;
+  }
+}
