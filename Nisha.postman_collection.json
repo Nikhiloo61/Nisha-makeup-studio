@@ -1,0 +1,511 @@
+{
+  "info": {
+    "name": "Nisha Makeover | Bookings",
+    "description": "Run only against test data. Set baseUrl and ownerKey privately. Creates two cancelled test records. No payment is sent.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "ownerKey",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Availability",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Availability\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.times).to.include(\"10:00\")})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Protect owner records",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/appointments?admin=1",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Protect owner records\",()=>{pm.response.to.have.status(403);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invalid phone",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Demo Guest\",\"day\":\"2032-08-21\",\"time\":\"10:00\",\"phone\":\"1\",\"venue\":\"Test studio\",\"service\":\"Bridal\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject invalid phone\",()=>{pm.response.to.have.status(400);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject past event",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Demo Guest\",\"day\":\"2020-01-01\",\"time\":\"10:00\",\"phone\":\"0000000000\",\"venue\":\"Test studio\",\"service\":\"Bridal\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject past event\",()=>{pm.response.to.have.status(400);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Guest request",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Demo Guest\",\"day\":\"2032-08-21\",\"time\":\"10:00\",\"phone\":\"0000000000\",\"venue\":\"Test studio\",\"service\":\"Bridal\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Guest request\",()=>{pm.response.to.have.status(201);const d=pm.response.json();pm.collectionVariables.set(\"id\",d.id)})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Duplicate submission",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Demo Guest\",\"day\":\"2032-08-21\",\"time\":\"10:00\",\"phone\":\"0000000000\",\"venue\":\"Test studio\",\"service\":\"Bridal\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Duplicate submission\",()=>{pm.response.to.have.status(409);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Concurrent enquiry",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Demo Guest\",\"day\":\"2032-08-21\",\"time\":\"10:00\",\"phone\":\"0000000001\",\"venue\":\"Test studio\",\"service\":\"Bridal\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Concurrent enquiry\",()=>{pm.response.to.have.status(201);const d=pm.response.json();pm.collectionVariables.set(\"second\",d.id)})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Private tracking",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"track\",\"id\":\"{{id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Private tracking\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.status).to.eql(\"Requested\");pm.expect(d).not.to.have.property(\"phone\")})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Block unauthorized approval",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"approve\",\"id\":\"{{id}}\",\"amount\":3000,\"link\":\"https://rzp.io/i/DEMO_ONLY\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Block unauthorized approval\",()=>{pm.response.to.have.status(403);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject unrelated payment domain",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-studio-key",
+            "value": "{{ownerKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"approve\",\"id\":\"{{id}}\",\"amount\":3000,\"link\":\"https://example.org/\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Reject unrelated payment domain\",()=>{pm.response.to.have.status(400);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approve with payment link",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-studio-key",
+            "value": "{{ownerKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"approve\",\"id\":\"{{id}}\",\"amount\":3000,\"link\":\"https://rzp.io/i/DEMO_ONLY\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Approve with payment link\",()=>{pm.response.to.have.status(200);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Slot conflict",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-studio-key",
+            "value": "{{ownerKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"approve\",\"id\":\"{{second}}\",\"amount\":3000,\"link\":\"https://rzp.io/i/DEMO_ONLY\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Slot conflict\",()=>{pm.response.to.have.status(409);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payment visible after approval",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"track\",\"id\":\"{{id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Payment visible after approval\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.link).to.eql(\"https://rzp.io/i/DEMO_ONLY\")})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirm manually",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-studio-key",
+            "value": "{{ownerKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"confirm\",\"id\":\"{{id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Confirm manually\",()=>{pm.response.to.have.status(200);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirmed and link removed",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"track\",\"id\":\"{{id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Confirmed and link removed\",()=>{pm.response.to.have.status(200);const d=pm.response.json();pm.expect(d.status).to.eql(\"Confirmed\");pm.expect(d.link).to.eql(null)})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel test reservation",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-studio-key",
+            "value": "{{ownerKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"cancel\",\"id\":\"{{id}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Cancel test reservation\",()=>{pm.response.to.have.status(200);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Close second enquiry",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/appointments",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-studio-key",
+            "value": "{{ownerKey}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action\":\"cancel\",\"id\":\"{{second}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Close second enquiry\",()=>{pm.response.to.have.status(200);const d=pm.response.json();})"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
