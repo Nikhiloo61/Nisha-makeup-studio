@@ -16,9 +16,226 @@ async function owner(r: Request) {
     .join("");
   return hash === process.env.OWNER_HASH;
 }
+const random = () => crypto.randomUUID().replaceAll("-", "");
+const encode = (s: string) => new TextEncoder().encode(s);
+function hex(buf: ArrayBuffer) {
+  return Array.from(new Uint8Array(buf), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+}
+async function digest(password: string, salt: string) {
+  let bytes: BufferSource = encode(password);
+  // Workers caps each PBKDF2 call at 100,000 rounds.
+  for (let i = 0; i < 6; i++) {
+    const key = await crypto.subtle.importKey("raw", bytes, "PBKDF2", false, [
+      "deriveBits",
+    ]);
+    bytes = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        hash: "SHA-256",
+        salt: encode(salt + ":" + i),
+        iterations: 100000,
+      },
+      key,
+      256,
+    );
+  }
+  return hex(bytes as ArrayBuffer);
+}
+async function sessionId(r: Request) {
+  return hex(
+    await crypto.subtle.digest(
+      "SHA-256",
+      encode(r.headers.get("x-customer-session") || ""),
+    ),
+  );
+}
+async function customer(r: Request) {
+  if (!r.headers.has("x-customer-session")) return null;
+  return env
+    .DB!.prepare(
+      "SELECT c.id,c.name,c.email FROM customers c JOIN sessions s ON s.customer=c.id WHERE s.id=? AND s.expires>?",
+    )
+    .bind(await sessionId(r), Date.now())
+    .first() as Promise<any>;
+}
+async function account(r: Request, b: any) {
+  const db = env.DB!;
+  if (b.action === "logout") {
+    await db
+      .prepare("DELETE FROM sessions WHERE id=?")
+      .bind(await sessionId(r))
+      .run();
+    return out({ ok: true });
+  }
+  const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  if (
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    email.length > 200 ||
+    typeof b.password !== "string" ||
+    b.password.length < 10 ||
+    b.password.length > 128
+  )
+    return fail("Enter a valid email and a password of 10–128 characters.");
+  let u: any;
+  if (b.action === "register") {
+    if (!name || name.length > 80) return fail("Enter your name.");
+    const salt = random();
+    u = { id: random(), name, email };
+    const result = await db
+      .prepare(
+        "INSERT OR IGNORE INTO customers(id,name,email,salt,digest) VALUES (?,?,?,?,?)",
+      )
+      .bind(u.id, name, email, salt, await digest(b.password, salt))
+      .run();
+    if (!result.meta.changes)
+      return fail("This email is already registered. Please sign in.", 409);
+  } else {
+    u = await db
+      .prepare("SELECT * FROM customers WHERE email=?")
+      .bind(email)
+      .first();
+    const d = await digest(b.password, u?.salt || random());
+    if (!u || d !== u.digest)
+      return fail("Check your email and password.", 401);
+  }
+  const token = random() + random();
+  await db
+    .prepare("DELETE FROM sessions WHERE expires<=?")
+    .bind(Date.now())
+    .run();
+  await db
+    .prepare("INSERT INTO sessions(id,customer,expires) VALUES (?,?,?)")
+    .bind(
+      hex(await crypto.subtle.digest("SHA-256", encode(token))),
+      u.id,
+      Date.now() + 86400000,
+    )
+    .run();
+  return out({ token, name: u.name, email });
+}
+async function catalog() {
+  const overrides: any[] = (
+    await env
+      .DB!.prepare(
+        "SELECT id,name,price,description,revision,photo IS NOT NULL AS uploaded FROM services ORDER BY created",
+      )
+      .all()
+  ).results;
+  const all = new Map<string, any>(
+    menu.map(([name, p, description], i) => [
+      "base" + i,
+      {
+        id: "base" + i,
+        name,
+        price: Number(p.replaceAll(",", "")),
+        description,
+        image: "/look" + i + ".webp",
+        revision: "initial",
+      },
+    ]),
+  );
+  for (const x of overrides)
+    all.set(x.id, {
+      ...x,
+      image: x.uploaded
+        ? "/api/appointments?image=" + x.id + "&v=" + x.revision
+        : all.get(x.id)?.image,
+    });
+  return Array.from(all.values());
+}
+async function saveService(r: Request, b: any) {
+  if (!(await owner(r))) return fail("Owner sign-in required.", 403);
+  const list = await catalog();
+  const prev = list.find((x) => x.id === b.id);
+  if (b.id && !prev) return fail("Unknown service.", 404);
+  if (prev && prev.revision !== b.revision)
+    return fail("Service changed. Refresh before editing.", 409);
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  if (
+    !name ||
+    name.length > 55 ||
+    !Number.isSafeInteger(b.price) ||
+    b.price < 1 ||
+    b.price > 1000000 ||
+    typeof b.description !== "string" ||
+    b.description.length > 260
+  )
+    return fail("Check service name, price and description.");
+  if (
+    list.some(
+      (x) => x.id !== b.id && x.name.toLowerCase() === name.toLowerCase(),
+    )
+  )
+    return fail("This service name is already used.", 409);
+  if (!prev && !b.photo) return fail("Choose a service image.");
+  if (
+    b.photo &&
+    (typeof b.photo !== "string" ||
+      b.photo.length > 390000 ||
+      !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(b.photo))
+  )
+    return fail("Please choose a smaller image.");
+  const id = prev?.id || random();
+  const result = await env
+    .DB!.prepare(
+      "INSERT INTO services (id,name,price,description,photo,created,revision) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, price=excluded.price, description=excluded.description, photo=COALESCE(excluded.photo,services.photo),revision=excluded.revision WHERE services.revision=?",
+    )
+    .bind(
+      id,
+      name,
+      b.price,
+      b.description.trim(),
+      b.photo || null,
+      Date.now(),
+      random(),
+      prev?.revision || "",
+    )
+    .run();
+  if (!result.meta.changes)
+    return fail("Refresh to see the latest service.", 409);
+  return out({ id, services: await catalog() });
+}
+
 export async function GET(r: Request) {
   const db = env.DB!;
   const q = new URL(r.url).searchParams;
+  if (q.has("catalog")) return out(await catalog());
+  if (q.has("image")) {
+    const pic: any = await db
+      .prepare("SELECT photo FROM services WHERE id=?")
+      .bind(q.get("image"))
+      .first();
+    if (!pic?.photo) return fail("Image not found.", 404);
+    const data = Uint8Array.from(atob(pic.photo.split(",")[1]), (x) =>
+      x.charCodeAt(0),
+    );
+    return new Response(data, {
+      headers: {
+        "Content-Type": "image/jpeg",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=3600",
+      },
+    });
+  }
+  if (q.has("mine")) {
+    const u = await customer(r);
+    if (!u) return fail("Please sign in again.", 401);
+    return out({
+      name: u.name,
+      email: u.email,
+      bookings: (
+        await db
+          .prepare(
+            "SELECT id,service,day,time,status,amount,link,venue,quoted FROM bookings WHERE customer=? ORDER BY created DESC",
+          )
+          .bind(u.id)
+          .all()
+      ).results,
+    });
+  }
   if (q.has("admin")) {
     if (!(await owner(r))) return fail("Check your studio key.", 403);
     return out(
@@ -45,12 +262,15 @@ export async function POST(r: Request) {
     return fail("JSON required.", 415);
   const db = env.DB!;
   const raw = await r.text();
-  if (raw.length > 3000) return fail("Request too large.");
+  if (raw.length > 400000) return fail("Request too large.");
   const b = await Promise.resolve()
     .then(() => JSON.parse(raw))
     .catch(() => null);
   if (!b || typeof b !== "object") return fail("Check your details.");
   const { id, action } = b;
+  if (action === "save-service") return saveService(r, b);
+  if (raw.length > 3000) return fail("Request too large.");
+  if (["login", "register", "logout"].includes(action)) return account(r, b);
   if (action) {
     if (typeof id !== "string" || !/^([0-9a-f]{32})$/.test(id))
       return fail("Invalid booking code.");
@@ -102,13 +322,19 @@ export async function POST(r: Request) {
       throw e;
     }
   }
+  const user = await customer(r);
+  if (r.headers.has("x-customer-session") && !user)
+    return fail("Session expired. Sign in again.", 401);
+  const selected = (await catalog()).find((x) => x.name === b.service);
+  if (selected && b.price !== undefined && b.price !== selected.price)
+    return fail("Price changed. Refresh the page before booking.", 409);
   const { name, phone, venue, day, time, service } = b;
   if (
     ![name, phone, venue, day, time, service].every(
       (v) => typeof v === "string" && v.trim() && v.length <= 110,
     ) ||
     !/^\d{10}$/.test(phone) ||
-    !menu.some((m) => m[0] === service) ||
+    !selected ||
     !times.includes(time) ||
     !/^\d{4}-\d\d-\d\d$/.test(day) ||
     !Number.isFinite(Date.parse(day)) ||
@@ -121,7 +347,7 @@ export async function POST(r: Request) {
   const code = crypto.randomUUID().replaceAll("-", "");
   const res = await db
     .prepare(
-      "INSERT INTO bookings (id,name,phone,venue,service,day,time,status,created) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE day=? AND time=? AND (slot IS NOT NULL OR (phone=? AND status=?)))",
+      "INSERT INTO bookings (id,name,phone,venue,service,day,time,status,created,customer,quoted) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE day=? AND time=? AND (slot IS NOT NULL OR (phone=? AND status=?)))",
     )
     .bind(
       code,
@@ -133,6 +359,8 @@ export async function POST(r: Request) {
       time,
       "Requested",
       Date.now(),
+      user?.id || null,
+      selected.price,
       day,
       time,
       phone,

@@ -1,12 +1,12 @@
 # Nisha Makeover
-Responsive makeup portfolio and appointment demo. The fee menu, photographs (AI-generated), Chandigarh location and available hours are illustrative. Use fictional contact details during review.
+Responsive makeup portfolio and appointment demo. The starting menu, AI-generated photographs, Chandigarh location and available hours are illustrative. Use fictional contact details during review.
 
 ## Local development
 Use Node 24 and run `npm ci`, `npm run build`, then `npm start`. Open http://localhost:3000. SQLite runs in memory unless SQLITE_FILE points to a writable local file. To enable Studio login locally, set OWNER_HASH to the lowercase SHA-256 hex digest of a random owner key. Never commit the key.
 
 ## Workflow
 1. Choose a service and a future time in India. Submit the booking and retain the private tracking code.
-2. Use Studio login in the footer to review requests. Enter the advance in rupees and the matching Razorpay payment URL created in the merchant dashboard. Only one request for a slot can be approved.
+2. Use Owner login in the footer to review requests. Enter the advance in rupees and the matching Razorpay payment URL created in the merchant dashboard. Only one request for a slot can be approved.
 3. Customers check My booking using their code. Check the amount and payment in Razorpay before manually confirming. Cancellation releases the time. Expire the link and manage refunds separately in Razorpay.
 4. No automatic payment capture, reconciliation, email or WhatsApp delivery. Never use a real payment link during testing.
 
@@ -17,3 +17,10 @@ The React/Vite build and Express proxy deploy together on Render with Node 24. B
 Run npm test for 17 isolated Postman assertions via Newman. To rerun separately, import the collection, supply baseUrl and a private ownerKey locally, and use a test instance. The collection creates two cancelled bookings, checks slot conflicts, customer privacy, owner access and manual payment confirmation. No real transaction occurs.
 
 Before commercial use replace sample content, define cancellation and privacy terms, add production monitoring, anti-spam controls and backups, and verify merchant setup.
+
+## Dashboards
+Open /#owner and use the existing private studio key. Choose Services to add a photo, name, price and description or edit a listed service. A new quote applies to future bookings. The browser converts each upload into a compressed JPEG. The services table stores changes to the four default offerings and additional services.
+
+Open /#account to register or sign in. Sessions expire after 24 hours and are held in the current browser tab. The customer dashboard lists only bookings submitted from the signed-in account. Guest codes remain separate. Email verification and password recovery are not configured.
+
+Run node dashboard.test.mjs for isolated service and customer tests. The SQL file is for a fresh local database. Use a new SQLite file for local testing if your previous copy predates the account migration.

@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
+const owner = randomBytes(24).toString("hex");
+process.env.TEST_RUN = "1";
+process.env.OWNER_HASH = createHash("sha256").update(owner).digest("hex");
+for (const k of ["BOOKING_ORIGIN", "RENDER", "SQLITE_FILE"])
+  delete process.env[k];
+const app = (await import("./server.mjs")).default;
+const server = app.listen(0, "127.0.0.1");
+await once(server, "listening");
+const url = "http://127.0.0.1:" + server.address().port + "/api/appointments";
+async function api(body, token, status = 200, q = "") {
+  const res = await fetch(url + q, {
+    method: body ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token
+        ? { [token === owner ? "x-studio-key" : "x-customer-session"]: token }
+        : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  assert.equal(res.status, status, body?.action || q);
+  return res.json();
+}
+try {
+  const reg = {
+    action: "register",
+    name: "Example",
+    email: "demo@example.invalid",
+    password: randomBytes(20).toString("hex"),
+  };
+  const first = await api(reg);
+  await api(reg, null, 409);
+  await api({ ...reg, action: "login", password: "bad-password" }, null, 401);
+  const second = await api({ ...reg, email: "second@example.invalid" });
+  await api(null, first.token, 403, "?admin=1");
+  const svc = {
+    action: "save-service",
+    name: "Wedding trial",
+    description: "Sample session",
+    price: 1500,
+    photo: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==",
+  };
+  await api(svc, first.token, 403);
+  const created = await api(svc, owner);
+  const item = created.services.at(-1);
+  assert.equal(item.name, svc.name);
+  assert.equal(
+    (await fetch(new URL(item.image, url))).headers.get("content-type"),
+    "image/jpeg",
+  );
+  const booking = {
+    name: "Demo",
+    phone: "0000000000",
+    venue: "Test",
+    service: svc.name,
+    day: "2035-12-21",
+    time: "10:00",
+    price: 1500,
+  };
+  await api(booking, first.token, 201);
+  await api(
+    { ...svc, id: item.id, revision: item.revision, price: 2000, photo: null },
+    owner,
+  );
+  await api(
+    { ...svc, id: item.id, revision: item.revision, price: 3000 },
+    owner,
+    409,
+  );
+  await api({ ...booking, day: "2035-12-22" }, first.token, 409);
+  const catalog = await api(null, null, 200, "?catalog=1");
+  assert.equal(catalog.at(-1).price, 2000);
+  const old = catalog[0];
+  await api({ ...old, action: "save-service", price: 19500 }, owner);
+  assert.equal((await api(null, null, 200, "?catalog=1"))[0].price, 19500);
+  assert.equal(
+    (await api(null, second.token, 200, "?mine=1")).bookings.length,
+    0,
+  );
+  await api({ action: "logout" }, first.token);
+  await api(null, first.token, 401, "?mine=1");
+  const logged = await api({ ...reg, action: "login" });
+  assert.equal(
+    (await api(null, logged.token, 200, "?mine=1")).bookings[0].quoted,
+    1500,
+  );
+  console.log(
+    "Passed account isolation, service uploads, pricing, booking history and logout.",
+  );
+} finally {
+  server.close();
+}

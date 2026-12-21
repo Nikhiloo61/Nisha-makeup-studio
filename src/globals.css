@@ -477,3 +477,168 @@ p[role="alert"] {
     transition: none !important;
   }
 }
+nav {
+  gap: 2.1vw;
+}
+.portal {
+  width: min(830px, 95vw);
+  padding: 46px 5% 34px;
+  color: #45222a;
+}
+.access,
+.editgrid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  gap: 34px;
+  align-items: center;
+}
+.access {
+  margin: 0 -2%;
+}
+.access form {
+  padding: 14px 0;
+}
+.portrait img {
+  height: 440px;
+  border-radius: 90px 90px 10px 10px;
+  object-fit: cover;
+}
+.portal input,
+.portal textarea {
+  font-size: 16px;
+  background: white;
+}
+.portal textarea {
+  display: block;
+  padding: 12px;
+  border: 1px solid #dbcac7;
+  width: 100%;
+  border-radius: 9px;
+  font-family: inherit;
+  margin-top: 6px;
+  resize: vertical;
+}
+.portal small {
+  letter-spacing: 1.8px;
+}
+.dashboardHead,
+.listing,
+.tools,
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+}
+.dashboardHead,
+.listing {
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.dashboardHead h3,
+.listing p {
+  margin: 6px 0;
+}
+.dashboardHead button,
+.listing button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tabs {
+  justify-content: flex-start;
+  gap: 0;
+  border-bottom: 1px solid #e5d6d4;
+  margin-bottom: 22px;
+}
+.tabs button {
+  padding: 12px 20px;
+  color: #71555a;
+  border-bottom: 2px solid transparent;
+}
+.tabs .chosen {
+  border-color: #642335;
+  color: #642335;
+  font-weight: 600;
+}
+.tools .solid {
+  width: auto;
+  padding: 12px 20px;
+  margin: 0 !important;
+}
+.listing {
+  border-bottom: 1px solid #eadbd6;
+}
+.listing div {
+  flex: 1;
+}
+.listing img {
+  width: 74px;
+  height: 82px;
+  border-radius: 7px;
+}
+.sample,
+.blank {
+  height: 235px;
+  background: #f6e8e4;
+  border-radius: 12px;
+}
+.blank {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 10px;
+}
+.blank svg {
+  margin: auto;
+  width: 28px;
+  height: 28px;
+}
+.editor input[type="file"] {
+  font-size: 13px;
+}
+.portal [role="status"] {
+  background: #e2efdf;
+  padding: 10px;
+  border-radius: 6px;
+  color: #385133;
+}
+@media (max-width: 760px) {
+  .portal {
+    padding: 38px 20px 26px;
+  }
+  .access,
+  .editgrid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .portrait {
+    display: none;
+  }
+  .access {
+    margin: 0;
+  }
+  .portal h3 {
+    font-size: 29px;
+  }
+  .tabs button {
+    padding: 12px;
+  }
+  .listing img {
+    width: 54px;
+    height: 66px;
+  }
+  .tools .solid {
+    font-size: 13px;
+    padding: 12px 14px;
+  }
+  .dashboardHead {
+    flex-wrap: wrap;
+  }
+  .tools {
+    flex-wrap: wrap;
+  }
+  .blank,
+  .sample {
+    height: 155px;
+  }
+}

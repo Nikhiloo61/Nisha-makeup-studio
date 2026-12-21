@@ -9,14 +9,19 @@ app.get("/health", (_, res) => res.json({ ok: true }));
 app.all(
   "/api/appointments",
   rateLimit({ windowMs: 60000, limit: 90 }),
-  express.text({ type: "*/*", limit: "4kb" }),
+  express.text({ type: "*/*", limit: "410kb" }),
   async (req, res) => {
     if (!["GET", "POST"].includes(req.method)) return res.sendStatus(405);
     const headers = {
       "content-type": req.get("content-type") || "",
       "x-studio-key": req.get("x-studio-key") || "",
     };
+    if (req.get("x-customer-session"))
+      headers["x-customer-session"] = req.get("x-customer-session");
     const url = new URL("http://localhost/api/appointments");
+    for (const k of ["catalog", "image", "mine", "v"])
+      if (typeof req.query[k] === "string")
+        url.searchParams.set(k, req.query[k]);
     if (req.query.admin !== undefined) url.searchParams.set("admin", "1");
     if (typeof req.query.day === "string")
       url.searchParams.set("day", req.query.day);
@@ -47,6 +52,11 @@ app.all(
         new Request(url, options),
       );
     }
+    if (response.headers.get("content-type") === "image/jpeg")
+      return res
+        .set("Cache-Control", "public,max-age=3600")
+        .type("image/jpeg")
+        .send(Buffer.from(await response.arrayBuffer()));
     res
       .set("Cache-Control", "no-store")
       .status(response.status)

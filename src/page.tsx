@@ -1,5 +1,5 @@
 import React from "react";
-("use client");
+
 import { useRef, useState, useEffect } from "react";
 import {
   ArrowRight,
@@ -10,7 +10,9 @@ import {
   X,
   Menu,
   Clipboard,
-  BookOpen,
+  ImagePlus,
+  LogOut,
+  Pencil,
 } from "lucide-react";
 import { menu, times, today } from "./menu";
 const titles = ["Rose bridal", "Bronze satin", "Classic ruby", "Peach glow"];
@@ -27,7 +29,168 @@ type Row = {
   status: string;
   link: string;
   amount: number;
+  quoted?: number;
 };
+type Service = {
+  id: string;
+  name: string;
+  price: number;
+  description: string;
+  image: string;
+  revision: string;
+};
+const defaults: Service[] = menu.map(([name, p, description], i) => ({
+  id: "base" + i,
+  name,
+  price: Number(p.replaceAll(",", "")),
+  description,
+  image: "/look" + i + ".webp",
+  revision: "initial",
+}));
+async function resize(file: File) {
+  if (!file || file.size > 15000000)
+    throw Error("Choose an image under 15 MB.");
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw Error("Choose a JPEG, PNG or WebP photo.");
+  });
+  const canvas = document.createElement("canvas");
+  for (const edge of [1100, 850, 620, 450]) {
+    const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", 0.84);
+    if (data.length < 380000) {
+      bitmap.close();
+      return data;
+    }
+  }
+  bitmap.close();
+  throw Error("Try a smaller photo.");
+}
+function ServiceForm({
+  item,
+  save,
+  back,
+  busy,
+}: {
+  item?: Service;
+  save: (v: any) => void;
+  back: () => void;
+  busy: boolean;
+}) {
+  const [photo, set] = useState(""),
+    [err, warn] = useState(""),
+    [pending, load] = useState(false);
+  return (
+    <form
+      className="editor"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        save({
+          action: "save-service",
+          id: item?.id,
+          revision: item?.revision,
+          name: f.get("name"),
+          price: Number(f.get("price")),
+          description: f.get("description"),
+          photo: photo || null,
+        });
+      }}
+    >
+      <button type="button" onClick={back}>
+        <ArrowLeft /> All services
+      </button>
+      <h3>{item ? "Edit service" : "New service"}</h3>
+      <div className="editgrid">
+        <div>
+          {photo || item ? (
+            <img
+              className="sample"
+              src={photo || item?.image}
+              alt="Service preview"
+            />
+          ) : (
+            <div className="blank">
+              <ImagePlus /> Service photo
+            </div>
+          )}
+          <label>
+            {item ? "Replace image" : "Upload image"}
+            <input
+              type="file"
+              required={!item}
+              disabled={pending}
+              accept="image/jpeg,image/png,image/webp"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                warn("");
+                load(true);
+                try {
+                  set(await resize(f));
+                } catch (e: any) {
+                  warn(e.message);
+                } finally {
+                  load(false);
+                }
+              }}
+            />
+          </label>
+          {err && <p role="alert">{err}</p>}
+        </div>
+        <div>
+          <label>
+            Service name
+            <input
+              name="name"
+              maxLength={55}
+              required
+              defaultValue={item?.name}
+            />
+          </label>
+          <label>
+            Starting price (₹)
+            <input
+              name="price"
+              type="number"
+              required
+              min={1}
+              max={1000000}
+              defaultValue={item?.price}
+            />
+          </label>
+          <label>
+            Description
+            <textarea
+              name="description"
+              maxLength={260}
+              rows={4}
+              defaultValue={item?.description}
+            />
+          </label>
+          <button
+            className="solid"
+            disabled={busy || pending || !!err || (!item && !photo)}
+          >
+            {pending
+              ? "Preparing photo…"
+              : busy
+                ? "Saving…"
+                : item
+                  ? "Save changes"
+                  : "Publish service"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 export default function Home() {
   const [slide, s] = useState(0),
     [view, V] = useState(""),
@@ -43,11 +206,72 @@ export default function Home() {
     [filter, F] = useState(""),
     [notice, A] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [services, setServices] = useState(defaults),
+    [edit, setEdit] = useState<Service>(),
+    [client, setClient] = useState<any>(null),
+    [auth, setAuth] = useState(""),
+    [catalogError, warn] = useState(false);
+  const [loading, setLoading] = useState(true);
+  async function reload() {
+    try {
+      const r = await fetch(api + "?catalog=1");
+      const result: any = await r.json();
+      if (!Array.isArray(result)) throw Error();
+      setServices(result);
+      warn(false);
+      return result;
+    } catch {
+      warn(true);
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }
+  const accountView = (v: string) => ["signin", "register", "mine"].includes(v);
+  const ownerView = (v: string) =>
+    ["login", "desk", "manage", "edit"].includes(v);
+  useEffect(() => {
+    reload();
+    const token = sessionStorage.getItem("nishaSession") || "";
+    if (token) setAuth(token);
+    const route = () => {
+      if (location.hash === "#owner") open("login");
+      else if (location.hash === "#account") {
+        open("signin");
+        const saved = sessionStorage.getItem("nishaSession");
+        if (saved) run("mine", {}, saved);
+      } else if (dialog.current?.open) dialog.current.close();
+    };
+    route();
+    window.addEventListener("hashchange", route);
+    return () => window.removeEventListener("hashchange", route);
+  }, []);
+  function portal(which: string) {
+    history.pushState(null, "", "#" + which);
+    if (which === "owner") open("login");
+    else {
+      open("signin");
+      if (auth) run("mine");
+    }
+  }
+  function switchView(v: string) {
+    E("");
+    A("");
+    V(v);
+    dialog.current?.scrollTo(0, 0);
+  }
+  function dashboard() {
+    if (auth) {
+      V("mine");
+      run("mine");
+    } else switchView("signin");
+  }
+
   function open(v: string, i = 0) {
     N(false);
     E("");
     A("");
-    S(menu[i][0]);
+    S(services[i]?.name || services[0].name);
     V(v);
     dialog.current?.showModal();
     dialog.current?.scrollTo(0, 0);
@@ -68,28 +292,64 @@ export default function Home() {
       live = false;
     };
   }, [day, view]);
-  async function run(mode: string, data: any = {}) {
+  async function run(mode: string, data: any = {}, session = auth) {
     W(true);
     E("");
     A("");
     const token = data.key || key;
-    async function req(list = false) {
-      const r = await fetch(api + (list ? "?admin=1" : ""), {
-        method: list ? "GET" : "POST",
+    async function req(list = false, mine = false) {
+      const r = await fetch(api + (mine ? "?mine=1" : list ? "?admin=1" : ""), {
+        method: list || mine ? "GET" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token && ["admin", "update"].includes(mode)
+          ...(session && ["book", "mine", "logout"].includes(mode)
+            ? { "x-customer-session": session }
+            : {}),
+          ...(token && ["admin", "update", "save"].includes(mode)
             ? { "x-studio-key": token }
             : {}),
         },
-        body: list ? undefined : JSON.stringify(data),
+        body: list || mine ? undefined : JSON.stringify(data),
       });
       const d: any = await r.json();
-      if (!r.ok) throw Error(d.error);
+      if (!r.ok) {
+        if (r.status === 401 && session) {
+          sessionStorage.removeItem("nishaSession");
+          setAuth("");
+          setClient(null);
+          V("signin");
+        }
+        throw Error(d.error || "Please try again.");
+      }
       return d;
     }
     try {
+      if (mode === "save") {
+        const result = await req();
+        setServices(result.services);
+        switchView("manage");
+        A("Service saved. The public menu is updated.");
+      }
+      if (mode === "logout") {
+        await req();
+        sessionStorage.removeItem("nishaSession");
+        setAuth("");
+        setClient(null);
+        C("");
+        switchView("signin");
+      }
+      if (["signin", "register", "mine"].includes(mode)) {
+        if (mode !== "mine") {
+          const result = await req();
+          session = result.token;
+          sessionStorage.setItem("nishaSession", session);
+          setAuth(session);
+        }
+        setClient(await req(false, true));
+        V("mine");
+      }
       if (mode === "book") {
+        data.price = services.find((x) => x.name === data.service)?.price;
         const d = await req();
         C(d.id);
         V("saved");
@@ -103,6 +363,7 @@ export default function Home() {
         if (mode === "update") await req();
         I(await req(true));
         K(token);
+        reload();
         V("desk");
         if (mode === "update") A("Booking updated.");
       }
@@ -132,6 +393,9 @@ export default function Home() {
           <a href="#portfolio">Portfolio</a>
           <a href="#about">About</a>
           <button onClick={() => open("track")}>My booking</button>
+          <button onClick={() => portal("account")}>
+            {auth ? "Dashboard" : "Sign in"}
+          </button>
         </nav>
         <button className="solid" onClick={() => open("book")}>
           Book now <ArrowUpRight />
@@ -191,15 +455,18 @@ export default function Home() {
           <h2>
             Signature <em>looks</em>
           </h2>
+          {catalogError && (
+            <button onClick={reload}>Prices unavailable. Retry</button>
+          )}
           <div className="cards">
-            {menu.map(([name, price], i) => (
+            {services.map(({ name, price, image }, i) => (
               <button key={name} onClick={() => open("book", i)}>
-                {photo(i)}
+                <img src={image} alt={name + " makeup"} />
                 <strong>
                   {name}
                   <ArrowUpRight />
                 </strong>
-                From ₹{price}
+                From {money(price)}
               </button>
             ))}
           </div>
@@ -223,7 +490,7 @@ export default function Home() {
               </button>
             ))}
           </div>
-          <p>AI-generated inspiration images · Sample pricing</p>
+          <p>AI-generated inspiration images</p>
         </section>
         <section id="about" className="wrap">
           <small>ABOUT NISHA MAKEOVER</small>
@@ -242,11 +509,17 @@ export default function Home() {
       </main>
       <footer>
         Nisha Makeover
-        <button onClick={() => open("login")}>Studio login</button>
+        <button onClick={() => portal("owner")}>Owner login</button>
       </footer>
       <dialog
         ref={dialog}
+        className={accountView(view) || ownerView(view) ? "portal" : ""}
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+        }}
         onClose={() => {
+          if (["#owner", "#account"].includes(location.hash))
+            history.replaceState(null, "", location.pathname);
           K("");
           I([]);
           V("");
@@ -255,12 +528,15 @@ export default function Home() {
       >
         <button
           className="close"
+          disabled={busy}
           aria-label="Close"
           onClick={() => dialog.current?.close()}
         >
           <X />
         </button>
-        <small>NISHA MAKEOVER</small>
+        {!accountView(view) && !ownerView(view) && (
+          <small>NISHA MAKEOVER</small>
+        )}
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {view === "light" && (
@@ -275,6 +551,22 @@ export default function Home() {
         {view === "book" && (
           <form onSubmit={(e) => run("book", values(e))}>
             <h3>Request appointment</h3>
+            {auth ? (
+              <p>Booking with your account</p>
+            ) : (
+              <button
+                type="button"
+                className="line"
+                onClick={() => switchView("signin")}
+              >
+                Sign in to save bookings to your dashboard
+              </button>
+            )}
+            {catalogError && (
+              <button type="button" onClick={reload}>
+                Reload service prices
+              </button>
+            )}
             <label>
               Makeup service
               <select
@@ -282,14 +574,14 @@ export default function Home() {
                 value={service}
                 onChange={(e) => S(e.target.value)}
               >
-                {menu.map(([n, p]) => (
+                {services.map(({ name: n, price: p }) => (
                   <option key={n} value={n}>
-                    {n} · from ₹{p}
+                    {n} · from {money(p)}
                   </option>
                 ))}
               </select>
             </label>
-            <p>{menu.find((m) => m[0] === service)?.[2]}</p>
+            <p>{services.find((m) => m.name === service)?.description}</p>
             <div className="pair">
               <label>
                 Event date
@@ -328,7 +620,12 @@ export default function Home() {
             </div>
             <label>
               Full name
-              <input required name="name" maxLength={80} />
+              <input
+                required
+                name="name"
+                defaultValue={client?.name || ""}
+                maxLength={80}
+              />
             </label>
             <label>
               Mobile number (+91)
@@ -345,10 +642,13 @@ export default function Home() {
               <input required name="venue" maxLength={110} />
             </label>
             <p>
-              Preview only. Use test details. The studio reviews each request
-              before sharing an advance payment link.
+              The studio reviews each request before sharing an advance payment
+              link.
             </p>
-            <button disabled={busy} className="solid">
+            <button
+              disabled={busy || loading || catalogError}
+              className="solid"
+            >
               Send request <ArrowRight />
             </button>
           </form>
@@ -361,6 +661,11 @@ export default function Home() {
               My booking.
             </p>
             <code>{code}</code>
+            {auth && (
+              <button className="solid" onClick={dashboard}>
+                View dashboard
+              </button>
+            )}
             <button
               onClick={async () => {
                 try {
@@ -389,18 +694,233 @@ export default function Home() {
             </button>
           </form>
         )}
-        {view === "login" && (
-          <form onSubmit={(e) => run("admin", values(e))}>
-            <h3>Studio login</h3>
-            <label>
-              Owner key
-              <input name="key" type="password" required />
-            </label>
-            <button disabled={busy} className="solid">
-              Manage bookings
-            </button>
-          </form>
+        {(view === "signin" || view === "register") && (
+          <div className="access" key={view}>
+            <div className="portrait">
+              <img src="/look3.webp" alt="Peach glow makeup" />
+            </div>
+            <form onSubmit={(e) => run(view, { ...values(e), action: view })}>
+              <small>CLIENT AREA</small>
+              <h3>{view === "register" ? "Create account" : "Welcome back"}</h3>
+              <p>Manage your appointments and find your payment links.</p>
+              {view === "register" && (
+                <label>
+                  Full name
+                  <input
+                    name="name"
+                    required
+                    autoComplete="name"
+                    maxLength={80}
+                  />
+                </label>
+              )}
+              <label>
+                Email address
+                <input
+                  type="email"
+                  required
+                  name="email"
+                  autoComplete="email"
+                  maxLength={200}
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  required
+                  minLength={10}
+                  maxLength={128}
+                  placeholder="At least 10 characters"
+                  autoComplete={
+                    view === "signin" ? "current-password" : "new-password"
+                  }
+                />
+              </label>
+              <button className="solid" disabled={busy}>
+                {busy
+                  ? "Please wait…"
+                  : view === "register"
+                    ? "Create account"
+                    : "Sign in"}{" "}
+                <ArrowRight />
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  switchView(view === "register" ? "signin" : "register")
+                }
+              >
+                {view === "signin"
+                  ? "New here? Create an account"
+                  : "Already registered? Sign in"}
+              </button>
+            </form>
+          </div>
         )}
+        {view === "mine" && (
+          <>
+            <div className="dashboardHead">
+              <div>
+                <small>CLIENT DASHBOARD</small>
+                <h3>Hi, {client?.name}</h3>
+                <p>{client?.email}</p>
+              </div>
+              <button
+                disabled={busy}
+                onClick={() => run("logout", { action: "logout" })}
+              >
+                Sign out <LogOut />
+              </button>
+            </div>
+            <div className="tools">
+              <button className="solid" onClick={() => open("book")}>
+                <CalendarDays />
+                Book appointment
+              </button>
+              <button disabled={busy} onClick={dashboard}>
+                Refresh
+              </button>
+            </div>
+            <h3>My appointments</h3>
+            {!client?.bookings?.length && (
+              <p>
+                Appointments made while signed in will appear here. For guest
+                bookings, use your private code.
+              </p>
+            )}
+            {client?.bookings?.map((x: any) => (
+              <article key={x.id}>
+                <small>{x.status}</small>
+                <h3>{x.service}</h3>
+                {x.day} · {x.time} IST · {x.venue}
+                <p>Starting price at booking {money(x.quoted)}</p>
+                {x.link && (
+                  <a
+                    className="line"
+                    href={x.link}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Pay advance {money(x.amount)} <ArrowUpRight />
+                  </a>
+                )}
+                {x.status === "Confirmed" && (
+                  <p>Advance verified · {money(x.amount)}</p>
+                )}
+              </article>
+            ))}
+            <button className="line" onClick={() => switchView("track")}>
+              Track a guest booking
+            </button>
+          </>
+        )}
+        {view === "login" && (
+          <div className="access">
+            <div className="portrait">
+              <img src="/look0.webp" alt="Bridal makeup" />
+            </div>
+            <form onSubmit={(e) => run("admin", values(e))}>
+              <small>OWNER ACCESS</small>
+              <h3>Studio login</h3>
+              <p>Manage bookings, update prices and publish new services.</p>
+              <label>
+                Owner key
+                <input
+                  name="key"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button disabled={busy} className="solid">
+                {busy ? "Signing in…" : "Open dashboard"}
+                <ArrowRight />
+              </button>
+            </form>
+          </div>
+        )}
+        {["desk", "manage", "edit"].includes(view) && (
+          <>
+            <div className="dashboardHead">
+              <div>
+                <small>OWNER DASHBOARD</small>
+                <h3>Nisha Makeover</h3>
+              </div>
+              <button disabled={busy} onClick={() => dialog.current?.close()}>
+                Sign out <LogOut />
+              </button>
+            </div>
+            <div className="tabs">
+              <button
+                disabled={busy}
+                className={view === "desk" ? "chosen" : ""}
+                onClick={() => switchView("desk")}
+              >
+                <CalendarDays /> Bookings
+              </button>
+              <button
+                disabled={busy}
+                className={view !== "desk" ? "chosen" : ""}
+                onClick={() => {
+                  switchView("manage");
+                  reload();
+                }}
+              >
+                <ImagePlus /> Services
+              </button>
+            </div>
+          </>
+        )}
+        {view === "manage" && (
+          <>
+            <div className="tools">
+              <h3>Services</h3>
+              <button
+                className="solid"
+                onClick={() => {
+                  setEdit(undefined);
+                  switchView("edit");
+                }}
+              >
+                + Add service
+              </button>
+            </div>
+            {catalogError ? (
+              <button onClick={reload}>Couldn’t load services. Retry</button>
+            ) : (
+              services.map((x) => (
+                <div className="listing" key={x.id}>
+                  <img src={x.image} alt="" />
+                  <div>
+                    <b>{x.name}</b>
+                    <p>From {money(x.price)}</p>
+                  </div>
+                  <button
+                    className="line"
+                    onClick={() => {
+                      setEdit(x);
+                      switchView("edit");
+                    }}
+                  >
+                    Edit <Pencil />
+                  </button>
+                </div>
+              ))
+            )}
+          </>
+        )}
+        {view === "edit" && (
+          <ServiceForm
+            item={edit}
+            back={() => switchView("manage")}
+            busy={busy}
+            save={(d) => run("save", d)}
+          />
+        )}
+
         {view === "desk" && (
           <>
             <h3>Studio bookings</h3>
@@ -437,7 +957,7 @@ export default function Home() {
                     <p>
                       {x.name} · {x.phone}
                       <br />
-                      {x.venue}
+                      {x.venue} {x.quoted && " · From " + money(x.quoted)}
                     </p>
                     {x.status === "Requested" && (
                       <form
