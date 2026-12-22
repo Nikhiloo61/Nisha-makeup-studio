@@ -290,8 +290,8 @@ export default function Home() {
       sessionStorage.getItem(demo ? "practiceSession" : "nishaSession") || "";
     if (token) setAuth(token);
     const route = () => {
-      if (location.hash === "#owner") open("login");
-      else if (location.hash === "#account") {
+      if (demo && location.hash === "#owner") open("login");
+      else if (["#account", "#owner"].includes(location.hash)) {
         open("signin");
         const saved = sessionStorage.getItem(
           demo ? "practiceSession" : "nishaSession",
@@ -305,7 +305,7 @@ export default function Home() {
   }, []);
   function portal(which: string) {
     history.pushState(null, "", "#" + which);
-    if (which === "owner") open("login");
+    if (demo && which === "owner") open("login");
     else {
       open("signin");
       if (auth) run("mine");
@@ -334,17 +334,19 @@ export default function Home() {
     dialog.current?.scrollTo(0, 0);
   }
   async function run(mode: string, data: any = {}, session = auth) {
+    const isAdmin = session.startsWith("admin_");
+    if (isAdmin && mode === "mine") mode = "admin";
     W(true);
     E("");
     A("");
-    const token = data.key || key;
+    const token = isAdmin ? session : data.key || key;
     async function req(list = false, mine = false) {
       if (demo) return practice(mode, data, list, mine, services, !!session);
       const r = await fetch(api + (mine ? "?mine=1" : list ? "?admin=1" : ""), {
         method: list || mine ? "GET" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(session && (mine || ["book", "logout"].includes(mode))
+          ...(session && (mine || mode === "logout" || (mode === "book" && !isAdmin))
             ? { "x-customer-session": session }
             : {}),
           ...(token && ["admin", "update", "save"].includes(mode)
@@ -355,10 +357,12 @@ export default function Home() {
       });
       const d: any = await r.json();
       if (!r.ok) {
-        if (r.status === 401 && session) {
+        if (session && (r.status === 401 || (r.status === 403 && isAdmin))) {
           sessionStorage.removeItem(demo ? "practiceSession" : "nishaSession");
           setAuth("");
           setClient(null);
+          K("");
+          I([]);
           V("signin");
         }
         throw Error(d.error || "Please try again.");
@@ -378,6 +382,8 @@ export default function Home() {
         setAuth("");
         setClient(null);
         C("");
+        K("");
+        I([]);
         switchView("signin");
       }
       if (["signin", "register", "mine"].includes(mode)) {
@@ -389,6 +395,10 @@ export default function Home() {
             session,
           );
           setAuth(session);
+          if (result.role === "admin") {
+            setClient(null);
+            return await run("admin", {}, session);
+          }
         }
         setClient(await req(false, true));
         V("mine");
@@ -449,7 +459,7 @@ export default function Home() {
               {" "}
               <button onClick={() => open("track")}>My booking</button>
               <button onClick={() => portal("account")}>
-                {auth ? "Dashboard" : "Sign in"}
+                {auth.startsWith("admin_") ? "Admin dashboard" : auth ? "Dashboard" : "Sign in"}
               </button>
             </>
           }{" "}
@@ -681,9 +691,7 @@ export default function Home() {
       </main>
       <footer>
         Nisha Makeover
-        <button onClick={() => portal("owner")}>
-          {demo ? "Owner demo" : "Owner login"}
-        </button>
+        {demo && <button onClick={() => portal("owner")}>Owner demo</button>}
       </footer>
       <dialog
         ref={dialog}
@@ -834,9 +842,9 @@ export default function Home() {
                 })
               }
             >
-              <small>CLIENT AREA</small>
+              <small>{view === "signin" ? "NISHA MAKEOVER" : "CLIENT AREA"}</small>
               <h3>{view === "register" ? "Create account" : "Welcome back"}</h3>
-              <p>Manage your appointments and find your UPI payment details.</p>
+              <p>{view === "signin" ? "Use your client email or admin username." : "Manage your appointments and find your UPI payment details."}</p>
               {view === "register" && (
                 <label>
                   Full name
@@ -849,12 +857,13 @@ export default function Home() {
                 </label>
               )}
               <label>
-                Email address
+                {view === "signin" ? "Email or username" : "Email address"}
                 <input
-                  type="email"
+                  type={view === "signin" ? "text" : "email"}
+                  autoCapitalize="none"
                   required
                   name="email"
-                  autoComplete="email"
+                  autoComplete={view === "signin" ? "username" : "email"}
                   maxLength={200}
                 />
               </label>
@@ -964,39 +973,14 @@ export default function Home() {
             </a>
           </>
         )}
-        {!demo && view === "login" && (
-          <div className="access">
-            <div className="portrait">
-              <img src="/look0.webp" alt="Bridal makeup" />
-            </div>
-            <form onSubmit={(e) => run("admin", values(e))}>
-              <small>OWNER ACCESS</small>
-              <h3>Studio login</h3>
-              <p>Manage bookings, update prices and publish new services.</p>
-              <label>
-                Owner key
-                <input
-                  name="key"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                />
-              </label>
-              <button disabled={busy} className="solid">
-                {busy ? "Signing in…" : "Open dashboard"}
-                <ArrowRight />
-              </button>
-            </form>
-          </div>
-        )}
         {["desk", "manage", "edit", "upi"].includes(view) && (
           <>
             <div className="dashboardHead">
               <div>
-                <small>OWNER DASHBOARD</small>
+                <small>ADMIN · FULL ACCESS</small>
                 <h3>Nisha Makeover</h3>
               </div>
-              <button disabled={busy} onClick={() => dialog.current?.close()}>
+              <button disabled={busy} onClick={() => demo ? dialog.current?.close() : run("logout", { action: "logout" })}>
                 Sign out <LogOut />
               </button>
             </div>

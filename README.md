@@ -4,9 +4,12 @@ Responsive makeup portfolio and appointment demo. The starting menu, AI-generate
 ## Local development
 Use Node 24 and run `npm ci`, `npm run build`, then `npm start`. Open http://localhost:3000. SQLite runs in memory unless SQLITE_FILE points to a writable local file. To enable Studio login locally, set OWNER_HASH to the lowercase SHA-256 hex digest of a random owner key. Never commit the key.
 
+## Shared sign-in
+Use #account for both roles. Clients sign in with email. The reserved username admin uses the existing private owner key as its password. Admin sessions expire after eight hours or on sign-out. Closing the dashboard keeps the tab signed in. The old #owner link opens the shared screen.
+
 ## Workflow
 1. Choose a service and a future time in India. Submit the booking and retain the private tracking code.
-2. In Owner login → UPI settings, import a standard receive-money QR image or type the UPI ID and account name. Check the preview in the UPI app before saving. The image is decoded locally. Only the ID and payee name are stored. Changes apply to all unpaid approvals on refresh.
+2. In Admin dashboard → UPI settings, import a standard receive-money QR image or type the UPI ID and account name. Check the preview in the UPI app before saving. The image is decoded locally. Only the ID and payee name are stored. Changes apply to all unpaid approvals on refresh.
 3. Approve a request with an advance amount. Signed-in customers and guests with a private code see a QR generated for that amount, a copyable ID and a UPI app link. This direct transfer does not use a merchant checkout.
 4. Check the credited amount in the receiving account before manually confirming. Cancellation does not refund money. Manage refunds separately. Old external links must be deactivated with their original provider.
 

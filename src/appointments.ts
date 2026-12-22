@@ -7,6 +7,15 @@ const fail = (error: string, status = 400) => out({ error }, status);
 async function owner(r: Request) {
   const key = r.headers.get("x-studio-key");
   if (!key) return false;
+  if (/^admin_[a-f0-9]{64}$/.test(key)) {
+    const row = await env.DB!.prepare(
+      "SELECT id FROM sessions WHERE id=? AND customer=? AND expires>?",
+    ).bind(hex(await crypto.subtle.digest("SHA-256", encode(key))), "admin", Date.now()).first();
+    return !!row;
+  }
+  return ownerPassword(key);
+}
+async function ownerPassword(key: string) {
   const hash = Array.from(
     new Uint8Array(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)),
@@ -71,6 +80,12 @@ async function account(r: Request, b: any) {
   }
   const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : "";
   const name = typeof b.name === "string" ? b.name.trim() : "";
+  // Customer IDs are random hex. The reserved admin principal cannot be registered.
+  if (email === "admin" && b.action === "login") {
+    if (typeof b.password !== "string" || !b.password || !(await ownerPassword(b.password)))
+      return fail("Check your username and password.", 401);
+    return startSession("admin", "Nisha Makeover", "");
+  }
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
     email.length > 200 ||
@@ -101,7 +116,12 @@ async function account(r: Request, b: any) {
     if (!u || d !== u.digest)
       return fail("Check your email and password.", 401);
   }
-  const token = random() + random();
+  return startSession(u.id, u.name, email);
+}
+async function startSession(id: string, name: string, email: string) {
+  const db = env.DB!;
+  const isAdmin = id === "admin";
+  const token = (isAdmin ? "admin_" : "") + random() + random();
   await db
     .prepare("DELETE FROM sessions WHERE expires<=?")
     .bind(Date.now())
@@ -110,11 +130,11 @@ async function account(r: Request, b: any) {
     .prepare("INSERT INTO sessions(id,customer,expires) VALUES (?,?,?)")
     .bind(
       hex(await crypto.subtle.digest("SHA-256", encode(token))),
-      u.id,
-      Date.now() + 86400000,
+      id,
+      Date.now() + (isAdmin ? 8 : 24) * 3600000,
     )
     .run();
-  return out({ token, name: u.name, email });
+  return out({ token, name, email, role: isAdmin ? "admin" : "client" });
 }
 async function catalog() {
   const overrides: any[] = (

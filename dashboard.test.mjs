@@ -1,22 +1,23 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-const owner = randomBytes(24).toString("hex");
+const password = randomBytes(24).toString("hex");
 process.env.TEST_RUN = "1";
-process.env.OWNER_HASH = createHash("sha256").update(owner).digest("hex");
+process.env.OWNER_HASH = createHash("sha256").update(password).digest("hex");
 for (const k of ["BOOKING_ORIGIN", "RENDER", "SQLITE_FILE"])
   delete process.env[k];
 const app = (await import("./server.mjs")).default;
 const server = app.listen(0, "127.0.0.1");
 await once(server, "listening");
 const url = "http://127.0.0.1:" + server.address().port + "/api/appointments";
+let owner;
 async function api(body, token, status = 200, q = "") {
   const res = await fetch(url + q, {
     method: body ? "POST" : "GET",
     headers: {
       "Content-Type": "application/json",
       ...(token
-        ? { [token === owner ? "x-studio-key" : "x-customer-session"]: token }
+        ? { [token === owner && body?.action !== "logout" ? "x-studio-key" : "x-customer-session"]: token }
         : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -31,7 +32,16 @@ try {
     email: "demo@example.invalid",
     password: randomBytes(20).toString("hex"),
   };
-  const first = await api(reg);
+  const login = {action: "login", email: "admin", password};
+  await api({...login, password: "wrong-password"}, null, 401);
+  await api({...reg, email: "admin", role: "admin"}, null, 400);
+  const profile = await api(login);
+  assert.equal(profile.role, "admin");
+  owner = profile.token;
+  assert.notEqual(owner, password);
+  await api(null, owner, 200, "?admin=1");
+  const first = await api({...reg, role: "admin"});
+  assert.equal(first.role, "client");
   await api(reg, null, 409);
   await api({ ...reg, action: "login", password: "bad-password" }, null, 401);
   const second = await api({ ...reg, email: "second@example.invalid" });
@@ -105,6 +115,9 @@ try {
     (await api(null, logged.token, 200, "?mine=1")).bookings[0].quoted,
     1500,
   );
+  await api({action: "logout"}, owner);
+  await api(null, owner, 403, "?admin=1");
+  await api({action: "get-upi"}, owner, 403);
   console.log(
     "Passed account isolation, service uploads, pricing, booking history and logout.",
   );
