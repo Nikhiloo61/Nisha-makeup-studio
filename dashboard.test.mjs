@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { pbkdf2Sync, randomBytes } from "node:crypto";
 import { once } from "node:events";
 const password = randomBytes(24).toString("hex");
 process.env.TEST_RUN = "1";
-process.env.OWNER_HASH = createHash("sha256").update(password).digest("hex");
+process.env.ADMIN_SALT = randomBytes(16).toString("hex");
+let hash = Buffer.from(password);
+for (let i = 0; i < 6; i++)
+  hash = pbkdf2Sync(hash, process.env.ADMIN_SALT + ":" + i, 100000, 32, "sha256");
+process.env.ADMIN_DIGEST = hash.toString("hex");
 for (const k of ["BOOKING_ORIGIN", "RENDER", "SQLITE_FILE"])
   delete process.env[k];
 const app = (await import("./server.mjs")).default;
@@ -37,6 +41,8 @@ try {
   await api({...reg, email: "admin", role: "admin"}, null, 400);
   const profile = await api(login);
   assert.equal(profile.role, "admin");
+  owner = password;
+  await api(null, owner, 403, "?admin=1");
   owner = profile.token;
   assert.notEqual(owner, password);
   await api(null, owner, 200, "?admin=1");

@@ -2,10 +2,10 @@
 Responsive makeup portfolio and appointment demo. The starting menu, AI-generated photographs, Chandigarh location and available hours are illustrative. Use fictional contact details during review.
 
 ## Local development
-Use Node 24 and run `npm ci`, `npm run build`, then `npm start`. Open http://localhost:3000. SQLite runs in memory unless SQLITE_FILE points to a writable local file. To enable Studio login locally, set OWNER_HASH to the lowercase SHA-256 hex digest of a random owner key. Never commit the key.
+Use Node 24 and run `npm ci`, `npm run build`, then `npm start`. Open http://localhost:3000. SQLite runs in memory unless SQLITE_FILE points to a writable local file. To enable Studio login locally, configure ADMIN_SALT and ADMIN_DIGEST using the password derivation in dashboard.test.mjs. Keep login details private.
 
 ## Shared sign-in
-Use #account for both roles. Clients sign in with email. The reserved username admin uses the existing private owner key as its password. Admin sessions expire after eight hours or on sign-out. Closing the dashboard keeps the tab signed in. The old #owner link opens the shared screen.
+Use #account for both roles. Clients sign in with email. The reserved username admin uses a private password. Admin sessions expire after eight hours or on sign-out. Closing the dashboard keeps the tab signed in. The old #owner link opens the shared screen.
 
 ## Workflow
 1. Choose a service and a future time in India. Submit the booking and retain the private tracking code.
@@ -17,12 +17,12 @@ Use #account for both roles. Clients sign in with email. The reserved username a
 The React/Vite build and Express proxy deploy together on Render with Node 24. Build with npm ci --include=dev && npm run build and start with npm start. Health check /health. Set BOOKING_ORIGIN to the HTTPS origin of the booking Worker. For an owner-only upstream, use its server-side BOOKING_TOKEN only on an authorised service. This proxy forwards only the appointments route. Render fails closed if the origin is missing. Use the hosted Worker and Cloudflare D1 for persistent storage. The local API mirrors that handler with SQLite and an environment-supplied owner digest. The hosted Worker is released separately. Updating the Render code does not migrate D1.
 
 ## Tests
-Run npm test for 17 isolated Postman assertions via Newman. To rerun separately, import the collection, supply baseUrl and a private ownerKey locally, and use a test instance. The collection creates two cancelled bookings, checks slot conflicts, customer privacy, owner access and manual payment confirmation. No real transaction occurs.
+Run npm test for 17 isolated Postman assertions via Newman. To rerun separately, import the collection, supply baseUrl and an active admin session token as ownerKey locally, and use a test instance. The collection creates two cancelled bookings, checks slot conflicts, customer privacy, owner access and manual payment confirmation. No real transaction occurs.
 
 Before commercial use replace sample content, define cancellation and privacy terms, add production monitoring, anti-spam controls and backups, and verify merchant setup.
 
 ## Dashboards
-Open /#owner and use the existing private studio key. Choose Services to add a photo, name, price and description or edit a listed service. A new quote applies to future bookings. The browser converts each upload into a compressed JPEG. The services table stores changes to the four default offerings and additional services.
+Open /#account and sign in as admin. Choose Services to add a photo, name, price and description or edit a listed service. A new quote applies to future bookings. The browser converts each upload into a compressed JPEG. The services table stores changes to the four default offerings and additional services.
 
 Open /#account to register or sign in. Sessions expire after 24 hours and are held in the current browser tab. The customer dashboard lists only bookings submitted from the signed-in account. Guest codes remain separate. Email verification and password recovery are not configured.
 

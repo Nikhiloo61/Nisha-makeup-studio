@@ -1,6 +1,6 @@
 import { practice, practiceMenu, liveSite } from "./practice";
 import { Booking, demo } from "./Booking";
-import { Heart, Pause, Play } from "lucide-react";
+import { Heart } from "lucide-react";
 import React from "react";
 
 import { Advance, Settings } from "./Upi";
@@ -224,13 +224,7 @@ export default function Home() {
   });
   const [only, filterSaved] = useState(false),
     [order, sort] = useState("featured"),
-    [budget, limit] = useState(""),
-    [pause, stop] = useState(
-      () =>
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ||
-        false,
-    ),
-    [hover, hold] = useState(false);
+    [budget, limit] = useState("");
   const touch = useRef(0);
   const visible = services
     .filter(
@@ -254,13 +248,37 @@ export default function Home() {
       localStorage.setItem("nisha-hearts", JSON.stringify(next));
     } catch {}
   }
+  const [active, setActive] = useState("home");
   useEffect(() => {
-    if (view || pause || hover) return;
+    if (view) return;
     const timer = setInterval(() => {
       if (!document.hidden) s((i) => (i + 1) % 4);
-    }, 6500);
+    }, 5000);
     return () => clearInterval(timer);
-  }, [view, pause, hover, slide]);
+  }, [view, slide]);
+  useEffect(() => {
+    function update() {
+      const line = (document.querySelector("header")?.offsetHeight || 86) + 24;
+      let current = "home";
+      for (const id of ["services", "portfolio", "about"]) {
+        const section = document.getElementById(id);
+        if (section && section.getBoundingClientRect().top <= line) current = id;
+      }
+      if (window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2)
+        current = "about";
+      setActive(current);
+    }
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer = new ResizeObserver(update);
+    observer.observe(document.body);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
   async function reload() {
     if (demo) {
       setLoading(false);
@@ -450,10 +468,16 @@ export default function Home() {
           NISHA<small>MAKEOVER</small>
         </a>
         <nav className={nav ? "show" : ""} onClick={() => N(false)}>
-          <a href="#home">Home</a>
-          <a href="#services">Services</a>
-          <a href="#portfolio">Portfolio</a>
-          <a href="#about">About</a>
+          {["Home", "Services", "Portfolio", "About"].map((label) => {
+            const id = label.toLowerCase();
+            return (
+              <a key={id} href={"#" + id}
+                aria-current={active === id ? "location" : undefined}
+                onClick={() => { N(false); setActive(id); }}>
+                {label}
+              </a>
+            );
+          })}
           {
             <>
               {" "}
@@ -521,8 +545,6 @@ export default function Home() {
           </div>
           <div
             className="feature"
-            onMouseEnter={() => hold(true)}
-            onMouseLeave={() => hold(false)}
             onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
             onTouchEnd={(e) => {
               const dx = e.changedTouches[0].clientX - touch.current;
@@ -534,12 +556,6 @@ export default function Home() {
               <small>
                 0{slide + 1} <span /> 04
               </small>
-              <button
-                aria-label={pause ? "Play slideshow" : "Pause slideshow"}
-                onClick={() => stop(!pause)}
-              >
-                {pause ? <Play /> : <Pause />}
-              </button>
               <button
                 aria-label="Previous look"
                 onClick={() => s((slide + 3) % 4)}

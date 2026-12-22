@@ -7,23 +7,17 @@ const fail = (error: string, status = 400) => out({ error }, status);
 async function owner(r: Request) {
   const key = r.headers.get("x-studio-key");
   if (!key) return false;
-  if (/^admin_[a-f0-9]{64}$/.test(key)) {
-    const row = await env.DB!.prepare(
-      "SELECT id FROM sessions WHERE id=? AND customer=? AND expires>?",
-    ).bind(hex(await crypto.subtle.digest("SHA-256", encode(key))), "admin", Date.now()).first();
-    return !!row;
-  }
-  return ownerPassword(key);
+  if (!/^admin_[a-f0-9]{64}$/.test(key)) return false;
+  const row = await env.DB!.prepare(
+    "SELECT id FROM sessions WHERE id=? AND customer=? AND expires>?",
+  ).bind(hex(await crypto.subtle.digest("SHA-256", encode(key))), adminId, Date.now()).first();
+  return !!row;
 }
-async function ownerPassword(key: string) {
-  const hash = Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)),
-    ),
-  )
-    .map((x) => x.toString(16).padStart(2, "0"))
-    .join("");
-  return hash === process.env.OWNER_HASH;
+const adminId = "admin-v2";
+async function ownerPassword(password: string) {
+  const salt = process.env.ADMIN_SALT, expected = process.env.ADMIN_DIGEST;
+  if (!salt || !expected || password.length > 128) return false;
+  return (await digest(password, salt)) === expected;
 }
 const random = () => crypto.randomUUID().replaceAll("-", "");
 const encode = (s: string) => new TextEncoder().encode(s);
@@ -84,7 +78,7 @@ async function account(r: Request, b: any) {
   if (email === "admin" && b.action === "login") {
     if (typeof b.password !== "string" || !b.password || !(await ownerPassword(b.password)))
       return fail("Check your username and password.", 401);
-    return startSession("admin", "Nisha Makeover", "");
+    return startSession(adminId, "Nisha Makeover", "");
   }
   if (
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
@@ -120,7 +114,7 @@ async function account(r: Request, b: any) {
 }
 async function startSession(id: string, name: string, email: string) {
   const db = env.DB!;
-  const isAdmin = id === "admin";
+  const isAdmin = id === adminId;
   const token = (isAdmin ? "admin_" : "") + random() + random();
   await db
     .prepare("DELETE FROM sessions WHERE expires<=?")
@@ -276,7 +270,7 @@ export async function GET(r: Request) {
     });
   }
   if (q.has("admin")) {
-    if (!(await owner(r))) return fail("Check your studio key.", 403);
+    if (!(await owner(r))) return fail("Please sign in again as admin.", 403);
     return out(
       (
         await db
@@ -344,7 +338,7 @@ export async function POST(r: Request) {
         ? out(await customerBooking(item))
         : fail("Booking not found.", 404);
     }
-    if (!(await owner(r))) return fail("Check your studio key.", 403);
+    if (!(await owner(r))) return fail("Please sign in again as admin.", 403);
     let sql, values;
     if (action === "approve") {
       if (

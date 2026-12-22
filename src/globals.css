@@ -66,9 +66,13 @@ nav {
   gap: 3vw;
   font-size: 14px;
 }
-nav a:first-child {
-  border-bottom: 1px solid;
-  margin-bottom: -2px;
+nav a {
+  width: fit-content;
+  border-bottom: 1px solid transparent;
+  transition: border-color .2s ease;
+}
+nav a[aria-current="location"] {
+  border-color: currentColor;
 }
 .logo {
   display: grid;
