@@ -10,6 +10,20 @@ app.all(
   "/api/appointments",
   rateLimit({ windowMs: 60000, limit: 90 }),
   express.text({ type: "*/*", limit: "410kb" }),
+  rateLimit({
+    windowMs: 60000,
+    limit: 12,
+    skip(req) {
+      try {
+        return !["login", "reset", "register", "enquire"].includes(
+          JSON.parse(req.body).action,
+        );
+      } catch {
+        return true;
+      }
+    },
+    message: { error: "Please wait a minute before retrying." },
+  }),
   async (req, res) => {
     if (!["GET", "POST"].includes(req.method)) return res.sendStatus(405);
     const headers = {
@@ -19,7 +33,7 @@ app.all(
     if (req.get("x-customer-session"))
       headers["x-customer-session"] = req.get("x-customer-session");
     const url = new URL("http://localhost/api/appointments");
-    for (const k of ["catalog", "image", "mine", "v"])
+    for (const k of ["catalog", "image", "mine", "v", "minutes"])
       if (typeof req.query[k] === "string")
         url.searchParams.set(k, req.query[k]);
     if (req.query.admin !== undefined) url.searchParams.set("admin", "1");

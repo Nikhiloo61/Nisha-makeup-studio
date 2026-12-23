@@ -1,6 +1,10 @@
+import { Guide, Board } from "./Guide";
+import Studio, { Sidebar, Manage } from "./Studio";
+import { History, call, Send, cash, received, ist } from "./Tools";
+import { today } from "./menu";
 import { practice, practiceMenu, liveSite } from "./practice";
 import { Booking, demo } from "./Booking";
-import { Heart } from "lucide-react";
+import { Heart, Pause, Play, MessageCircle } from "lucide-react";
 import React from "react";
 
 import { Advance, Settings } from "./Upi";
@@ -225,16 +229,76 @@ export default function Home() {
   const [only, filterSaved] = useState(false),
     [order, sort] = useState("featured"),
     [budget, limit] = useState("");
+  const [recovery, reveal] = useState("");
+  const [showCount, more] = useState(20);
+  const [panel, selectPanel] = useState("Overview");
+  const [past, archive] = useState(false),
+    [tracking, track] = useState(""),
+    [quote, setQuote] = useState(0);
+  const [cfg, configure] = useState<any>({}),
+    [category, cat] = useState(""),
+    [gallery, genre] = useState(""),
+    [paused, pause] = useState(
+      () =>
+        typeof window !== "undefined" &&
+        !!matchMedia("(prefers-reduced-motion: reduce)").matches,
+    ),
+    [solid, stick] = useState(false),
+    [compare, mark] = useState<string[]>([]);
+  const looks = titles.map((title, i) => ({
+    title: cfg["title" + i] || title,
+    category: cfg["category" + i] || menu[i][0],
+    image: cfg["look" + i] || "/look" + i + ".webp",
+    before: cfg["before" + i],
+  }));
+  const selected = services.find((x) => x.name === service) || services[0];
+  useEffect(() => {
+    document.title =
+      (view === "detail"
+        ? selected.name
+        : view === "light"
+          ? looks[slide].title
+          : view === "book"
+            ? "Request an appointment"
+            : view
+              ? "Studio"
+              : "Bridal & occasion makeup") + " | Nisha Makeover";
+    const info = document.createElement("script");
+    info.type = "application/ld+json";
+    info.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BeautySalon",
+      name: "Nisha Makeover",
+      url: liveSite,
+      address: cfg.address || undefined,
+      telephone: cfg.phone || undefined,
+      makesOffer: services.map((x) => ({
+        "@type": "Offer",
+        price: x.price,
+        priceCurrency: "INR",
+        itemOffered: {
+          "@type": "Service",
+          name: x.name,
+          description: x.description,
+        },
+      })),
+    });
+    if (!demo) document.head.appendChild(info);
+    return () => {
+      info.remove();
+    };
+  }, [services, cfg, view, slide, service]);
   const touch = useRef(0);
   const visible = services
     .filter(
       (x) =>
+        (!category || (cfg[x.id]?.category || x.name) === category) &&
         (!only || saved.includes(x.id)) &&
         (!budget || x.price <= Number(budget)),
     )
     .sort((a, b) =>
       order === "featured"
-        ? 0
+        ? Number(!!cfg[b.id]?.featured) - Number(!!cfg[a.id]?.featured)
         : order === "low"
           ? a.price - b.price
           : b.price - a.price,
@@ -250,21 +314,26 @@ export default function Home() {
   }
   const [active, setActive] = useState("home");
   useEffect(() => {
-    if (view) return;
+    if (view || paused) return;
     const timer = setInterval(() => {
       if (!document.hidden) s((i) => (i + 1) % 4);
     }, 5000);
     return () => clearInterval(timer);
-  }, [view, slide]);
+  }, [view, slide, paused]);
   useEffect(() => {
     function update() {
+      stick(window.scrollY > 30);
       const line = (document.querySelector("header")?.offsetHeight || 86) + 24;
       let current = "home";
       for (const id of ["services", "portfolio", "about"]) {
         const section = document.getElementById(id);
-        if (section && section.getBoundingClientRect().top <= line) current = id;
+        if (section && section.getBoundingClientRect().top <= line)
+          current = id;
       }
-      if (window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2)
+      if (
+        window.scrollY + innerHeight >=
+        document.documentElement.scrollHeight - 2
+      )
         current = "about";
       setActive(current);
     }
@@ -280,6 +349,10 @@ export default function Home() {
     };
   }, []);
   async function reload() {
+    if (!demo)
+      call("studio")
+        .then(configure)
+        .catch(() => {});
     if (demo) {
       setLoading(false);
       setServices(practiceMenu(defaults));
@@ -290,6 +363,17 @@ export default function Home() {
       const result: any = await r.json();
       if (!Array.isArray(result)) throw Error();
       setServices(result);
+      const id = location.hash.slice(9);
+      const match = result.find((x: any) => x.id === id);
+      if (
+        location.hash.startsWith("#service-") &&
+        match &&
+        !dialog.current?.open
+      ) {
+        open("detail");
+        S(match.name);
+      }
+
       warn(false);
       return result;
     } catch {
@@ -308,7 +392,11 @@ export default function Home() {
       sessionStorage.getItem(demo ? "practiceSession" : "nishaSession") || "";
     if (token) setAuth(token);
     const route = () => {
-      if (demo && location.hash === "#owner") open("login");
+      if (/^#look-[1-4]$/.test(location.hash)) {
+        const i = Number(location.hash.slice(-1)) - 1;
+        s(i);
+        open("light", i);
+      } else if (demo && location.hash === "#owner") open("login");
       else if (["#account", "#owner"].includes(location.hash)) {
         open("signin");
         const saved = sessionStorage.getItem(
@@ -364,7 +452,8 @@ export default function Home() {
         method: list || mine ? "GET" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(session && (mine || mode === "logout" || (mode === "book" && !isAdmin))
+          ...(session &&
+          (mine || mode === "logout" || (mode === "book" && !isAdmin))
             ? { "x-customer-session": session }
             : {}),
           ...(token && ["admin", "update", "save"].includes(mode)
@@ -378,7 +467,9 @@ export default function Home() {
         if (session && (r.status === 401 || (r.status === 403 && isAdmin))) {
           sessionStorage.removeItem(demo ? "practiceSession" : "nishaSession");
           setAuth("");
+          reveal("");
           setClient(null);
+          reveal("");
           K("");
           I([]);
           V("signin");
@@ -398,6 +489,7 @@ export default function Home() {
         await req();
         sessionStorage.removeItem(demo ? "practiceSession" : "nishaSession");
         setAuth("");
+        reveal("");
         setClient(null);
         C("");
         K("");
@@ -425,10 +517,12 @@ export default function Home() {
         data.price = services.find((x) => x.name === data.service)?.price;
         const d = await req();
         C(d.id);
+        setQuote(d.quoted || 0);
         V("saved");
       }
       if (mode === "track") {
         I([await req()]);
+        track(data.id);
         V("result");
       }
       if (mode === "admin" || mode === "update") {
@@ -446,12 +540,18 @@ export default function Home() {
       W(false);
     }
   }
+  const desk = view === "desk" && (demo || panel === "Appointments");
   const values = (e: any) => {
     e.preventDefault();
     return Object.fromEntries(new FormData(e.currentTarget));
   };
   const photo = (i: number) => (
-    <img src={"/look" + i + ".webp"} alt={titles[i] + " makeup"} />
+    <img
+      key={looks[i].image}
+      src={looks[i].image}
+      alt={looks[i].title + " makeup"}
+      loading={view === "light" || slide === i ? "eager" : "lazy"}
+    />
   );
   return (
     <>
@@ -463,7 +563,7 @@ export default function Home() {
           </a>
         </div>
       )}
-      <header>
+      <header className={solid || nav ? "scrolled" : "over"}>
         <a className="logo" href="#home">
           NISHA<small>MAKEOVER</small>
         </a>
@@ -471,9 +571,15 @@ export default function Home() {
           {["Home", "Services", "Portfolio", "About"].map((label) => {
             const id = label.toLowerCase();
             return (
-              <a key={id} href={"#" + id}
+              <a
+                key={id}
+                href={"#" + id}
                 aria-current={active === id ? "location" : undefined}
-                onClick={() => { N(false); setActive(id); }}>
+                onClick={() => {
+                  N(false);
+                  setActive(id);
+                }}
+              >
                 {label}
               </a>
             );
@@ -483,7 +589,11 @@ export default function Home() {
               {" "}
               <button onClick={() => open("track")}>My booking</button>
               <button onClick={() => portal("account")}>
-                {auth.startsWith("admin_") ? "Admin dashboard" : auth ? "Dashboard" : "Sign in"}
+                {auth.startsWith("admin_")
+                  ? "Admin dashboard"
+                  : auth
+                    ? "Dashboard"
+                    : "Sign in"}
               </button>
             </>
           }{" "}
@@ -508,13 +618,13 @@ export default function Home() {
               <span /> BRIDAL & OCCASION MAKEUP
             </small>
             <h1>
-              Soft glam.
+              {cfg.headline || "Soft glam."}
               <br />
-              <em>All you.</em>
+              <em>{cfg.accent || "All you."}</em>
             </h1>
             <p>
-              Skin-first makeup for weddings, celebrations and every moment in
-              between.
+              {cfg.intro ||
+                "Skin-first makeup for weddings, celebrations and every moment in between."}
             </p>
             <div className="actions">
               {demo ? (
@@ -534,13 +644,18 @@ export default function Home() {
                     Book appointment
                   </button>
                   <a className="line" href="#portfolio">
-                    View portfolio <ArrowUpRight />
+                    Explore portfolio <ArrowUpRight />
                   </a>
                 </>
               )}{" "}
             </div>
             <div className="location">
-              <MapPin /> Chandigarh, India <b>·</b> Available for travel
+              {cfg.address && (
+                <>
+                  <MapPin /> {cfg.address}
+                </>
+              )}
+              {cfg.banner}
             </div>
           </div>
           <div
@@ -557,6 +672,12 @@ export default function Home() {
                 0{slide + 1} <span /> 04
               </small>
               <button
+                aria-label={paused ? "Play slideshow" : "Pause slideshow"}
+                onClick={() => pause(!paused)}
+              >
+                {paused ? <Play /> : <Pause />}
+              </button>
+              <button
                 aria-label="Previous look"
                 onClick={() => s((slide + 3) % 4)}
               >
@@ -570,6 +691,30 @@ export default function Home() {
         </section>
         <section className="wrap" id="services">
           <small>THE SERVICE MENU</small>
+          {cfg.guide && (
+            <button className="line" onClick={() => open("guide")}>
+              Find your look →
+            </button>
+          )}
+          <div className="row">
+            <select
+              aria-label="Makeup category"
+              value={category}
+              onChange={(e) => cat(e.target.value)}
+            >
+              <option value="">All categories</option>
+              {Array.from(
+                new Set(services.map((x) => cfg[x.id]?.category || x.name)),
+              ).map((x: any) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            {compare.length > 0 && (
+              <button className="line" onClick={() => open("compare")}>
+                Compare ({compare.length})
+              </button>
+            )}
+          </div>
           <h2>
             Signature <em>looks</em>
           </h2>
@@ -628,18 +773,20 @@ export default function Home() {
                 onClick={() => {
                   limit("");
                   filterSaved(false);
+                  cat("");
                 }}
               >
                 See all services
               </button>
             </div>
           )}
+          {loading && <p aria-live="polite">Loading packages…</p>}
           <div className="cards">
             {visible.map((item) => (
               <div key={item.id} className="look">
                 <button
                   className="selectlook"
-                  onClick={() => open("book", services.indexOf(item))}
+                  onClick={() => open("detail", services.indexOf(item))}
                 >
                   <div className="frame">
                     <img
@@ -648,7 +795,7 @@ export default function Home() {
                       alt={item.name + " makeup"}
                     />
                     <div>
-                      Choose this look <ArrowUpRight />
+                      See package <ArrowUpRight />
                     </div>
                   </div>
                   <strong>
@@ -665,6 +812,27 @@ export default function Home() {
                 >
                   <Heart />
                 </button>
+                <p>{item.description}</p>
+                <div className="row">
+                  <button
+                    className="line"
+                    onClick={() => open("book", services.indexOf(item))}
+                  >
+                    Book now
+                  </button>
+                  <button
+                    aria-pressed={compare.includes(item.id)}
+                    onClick={() =>
+                      mark(
+                        compare.includes(item.id)
+                          ? compare.filter((x) => x !== item.id)
+                          : [...compare, item.id],
+                      )
+                    }
+                  >
+                    {compare.includes(item.id) ? "✓ Added" : "+ Compare"}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -674,21 +842,36 @@ export default function Home() {
           <h2>
             Beauty <em>up close</em>
           </h2>
-          <div className="gallery">
-            {[2, 3, 1, 0].map((i) => (
+          <div className="row">
+            {["", ...new Set(looks.map((x) => x.category))].map((x) => (
               <button
-                key={i}
-                onClick={() => {
-                  s(i);
-                  open("light", i);
-                }}
+                key={x}
+                aria-pressed={x === gallery}
+                onClick={() => genre(x)}
               >
-                {photo(i)}
-                {titles[i]}
+                {x || "All looks"}
               </button>
             ))}
           </div>
-          <p>AI-generated inspiration images</p>
+          <div className="gallery">
+            {[2, 3, 1, 0]
+              .filter((i) => !gallery || looks[i].category === gallery)
+              .map((i) => (
+                <button
+                  key={i}
+                  onClick={() => {
+                    s(i);
+                    open("light", i);
+                  }}
+                >
+                  {photo(i)}
+                  {looks[i].title}
+                </button>
+              ))}
+          </div>
+          {looks.some((x, i) => !cfg["look" + i]) && (
+            <p>Includes AI-generated inspiration images.</p>
+          )}
         </section>
         <section id="about" className="wrap">
           <small>ABOUT NISHA MAKEOVER</small>
@@ -696,28 +879,123 @@ export default function Home() {
             In the <em>studio</em>
           </h2>
           <p>
-            Bring your outfit, jewellery and a few favourite references. We’ll
-            choose a finish together, from barely there to bold, and plan around
-            your ready-by time.
+            {cfg.about ||
+              "Bring your outfit, jewellery and a few favourite references. We’ll choose a finish together, from barely there to bold, and plan around your ready-by time."}
           </p>
           <button className="solid" onClick={() => open("book")}>
-            Request a date <ArrowRight />
+            Book a date <ArrowRight />
           </button>
         </section>
+        {cfg.reviews?.length > 0 && (
+          <section className="wrap">
+            <small>VERIFIED APPOINTMENTS</small>
+            <h2>Client notes</h2>
+            {cfg.reviews.map((r: any, i: number) => (
+              <blockquote key={i}>
+                {r.text} · {r.service} · {r.rating}/5
+              </blockquote>
+            ))}
+          </section>
+        )}
+        <section className="wrap faq">
+          <small>BRIDAL CONSULTATION</small>
+          <h2>
+            Plan your <em>look</em>
+          </h2>
+          <p>
+            Share your date, outfit and the looks you love. Ask about a trial or
+            makeup for the whole wedding party.
+          </p>
+          <button className="solid" onClick={() => open("book", 0)}>
+            Choose an appointment <ArrowRight />
+          </button>
+          {!demo && (
+            <details>
+              <summary>Enquire about a bridal consultation or trial</summary>
+              <Send label="Send enquiry" action="enquire">
+                <label>
+                  Name
+                  <input name="name" required maxLength={80} />
+                </label>
+                <label>
+                  Mobile number
+                  <input name="phone" type="tel" required pattern="[0-9]{10}" />
+                </label>
+                <label>
+                  Event date, location and question
+                  <textarea name="text" required maxLength={500} />
+                </label>
+              </Send>
+            </details>
+          )}
+          <h3>Often asked</h3>
+          {(
+            cfg.faq ||
+            "How do I reserve a date?|Send a request and keep your booking code. Once approved, pay the requested advance and wait for studio confirmation.\nWhere can I check my booking?|Use My booking with your private code or open your client dashboard."
+          )
+            .split("\n")
+            .map((x: string, i: number) => (
+              <details key={i}>
+                <summary>{x.split("|")[0]}</summary>
+                {x.split("|")[1]}
+              </details>
+            ))}
+          {cfg.policy && <p>{cfg.policy}</p>}
+        </section>
       </main>
+      {cfg.whatsapp && (
+        <a
+          className="whats"
+          aria-label="WhatsApp enquiry"
+          href={
+            "https://wa.me/" +
+            cfg.whatsapp +
+            "?text=Hello%20Nisha%2C%20can%20we%20discuss%20my%20event%3F"
+          }
+        >
+          <MessageCircle />
+        </a>
+      )}
+      {!demo && solid && (
+        <button className="solid dock" onClick={() => open("book")}>
+          Book appointment <ArrowUpRight />
+        </button>
+      )}
       <footer>
-        Nisha Makeover
+        <b>Nisha Makeover</b>
+        {cfg.address && (
+          <a
+            href={
+              "https://www.google.com/maps/search/?api=1&query=" +
+              encodeURIComponent(cfg.address)
+            }
+          >
+            {cfg.address}
+          </a>
+        )}
+        {cfg.instagram && (
+          <a href={"https://instagram.com/" + cfg.instagram}>Instagram</a>
+        )}
+        {cfg.phone && <a href={"tel:" + cfg.phone}>{cfg.phone}</a>}
+        <a href="#home">Back to top ↑</a>
         {demo && <button onClick={() => portal("owner")}>Owner demo</button>}
       </footer>
       <dialog
         ref={dialog}
-        className={accountView(view) || ownerView(view) ? "portal" : ""}
+        className={
+          view === "light"
+            ? "cinema"
+            : accountView(view) || ownerView(view)
+              ? "portal"
+              : ""
+        }
         onCancel={(e) => {
           if (busy) e.preventDefault();
         }}
         onClose={() => {
-          if (["#owner", "#account"].includes(location.hash))
+          if (/^#(owner|account|look-|service-)/.test(location.hash))
             history.replaceState(null, "", location.pathname);
+          reveal("");
           K("");
           I([]);
           V("");
@@ -754,10 +1032,102 @@ export default function Home() {
         )}
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
+        {["detail", "compare"].includes(view) && (
+          <>
+            <h3>{view === "compare" ? "Compare packages" : selected.name}</h3>
+            {services
+              .filter((x) =>
+                view === "compare"
+                  ? compare.includes(x.id)
+                  : x.id === selected.id,
+              )
+              .map((x) => (
+                <article key={x.id}>
+                  <b>
+                    {x.name} · {money(x.price)}
+                  </b>
+                  <p>{x.description}</p>
+                  {cfg[x.id]?.minutes && <p>{cfg[x.id].minutes} min</p>}
+                  <p>{cfg[x.id]?.includes}</p>
+                  <div className="row">
+                    <button
+                      className="solid"
+                      onClick={() => open("book", services.indexOf(x))}
+                    >
+                      Build package
+                    </button>
+                    <button
+                      className="line"
+                      onClick={() =>
+                        navigator.clipboard
+                          .writeText(location.origin + "/#service-" + x.id)
+                          .then(() => A("Link copied"))
+                      }
+                    >
+                      Copy link
+                    </button>
+                  </div>
+                </article>
+              ))}
+            <p>Explore other packages</p>
+            <div className="row">
+              {services
+                .filter((x) => x !== selected)
+                .map((x) => (
+                  <button
+                    className="line"
+                    key={x.id}
+                    onClick={() => open("detail", services.indexOf(x))}
+                  >
+                    {x.name}
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
+        {view === "guide" && (
+          <Guide open={open} services={services} looks={looks} />
+        )}
         {view === "light" && (
           <>
-            <h3>{titles[slide]}</h3>
-            <div className="zoom">
+            <h3>{looks[slide].title}</h3>
+            <button
+              className="line"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(location.origin + "/#look-" + (slide + 1))
+                  .then(() => A("Link copied"))
+              }
+            >
+              Copy look link
+            </button>
+            {looks[slide].before && cfg["look" + slide] && (
+              <details>
+                <summary>Compare before and after</summary>
+                <div className="pair">
+                  <img src={looks[slide].before} alt="Before" />
+                  <img src={looks[slide].image} alt="After" />
+                  <input
+                    type="range"
+                    aria-label="Reveal transformation"
+                    onChange={(e) =>
+                      e.currentTarget.parentElement?.style.setProperty(
+                        "--cut",
+                        e.target.value + "%",
+                      )
+                    }
+                  />
+                </div>
+              </details>
+            )}
+            <div
+              className="zoom"
+              onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
+              onTouchEnd={(e) => {
+                const d = e.changedTouches[0].clientX - touch.current;
+                if (Math.abs(d) > 50) s((slide + (d < 0 ? 1 : 3)) % 4);
+              }}
+            >
               {photo(slide)}
               <button
                 aria-label="Previous photo"
@@ -779,6 +1149,7 @@ export default function Home() {
         )}
         {view === "book" && (
           <Booking
+            cfg={cfg}
             services={services}
             initial={service}
             client={client}
@@ -800,6 +1171,7 @@ export default function Home() {
                 : "Keep this private code to check your status and UPI payment details under My booking."}
             </p>
             <code>{code}</code>
+            {quote > 0 && <p>Quote · {money(quote)}</p>}
             {auth && (
               <button className="solid" onClick={dashboard}>
                 View dashboard
@@ -858,9 +1230,15 @@ export default function Home() {
                 })
               }
             >
-              <small>{view === "signin" ? "NISHA MAKEOVER" : "CLIENT AREA"}</small>
+              <small>
+                {view === "signin" ? "NISHA MAKEOVER" : "CLIENT AREA"}
+              </small>
               <h3>{view === "register" ? "Create account" : "Welcome back"}</h3>
-              <p>{view === "signin" ? "Use your client email or admin username." : "Manage your appointments and find your UPI payment details."}</p>
+              <p>
+                {view === "signin"
+                  ? "Use your client email or admin username."
+                  : "Manage your appointments and find your UPI payment details."}
+              </p>
               {view === "register" && (
                 <label>
                   Full name
@@ -916,8 +1294,47 @@ export default function Home() {
                   ? "New here? Create an account"
                   : "Already registered? Sign in"}
               </button>
+              {view === "signin" && (
+                <button
+                  type="button"
+                  className="line"
+                  onClick={() => switchView("reset")}
+                >
+                  Use a recovery code
+                </button>
+              )}
             </form>
           </div>
+        )}
+        {view === "reset" && (
+          <>
+            <h3>Reset client password</h3>
+            <p>Use a code previously generated in Account settings.</p>
+            <Send
+              action="reset"
+              label="Reset password"
+              done={() => {
+                switchView("signin");
+                A("Password changed. Sign in again.");
+              }}
+            >
+              <label>
+                Email
+                <input type="email" name="email" required />
+              </label>
+              <label>
+                Recovery code
+                <input required name="code" />
+              </label>
+              <label>
+                New password
+                <input type="password" required minLength={10} name="next" />
+              </label>
+            </Send>
+            <button onClick={() => switchView("signin")}>
+              Back to sign in
+            </button>
+          </>
         )}
         {view === "mine" && (
           <>
@@ -943,32 +1360,108 @@ export default function Home() {
                 Refresh
               </button>
             </div>
+            {!demo && (
+              <Board
+                auth={auth}
+                client={client}
+                looks={looks}
+                resize={resize}
+                refresh={dashboard}
+                saved={saved}
+                services={services}
+                open={open}
+              />
+            )}
+            {!demo && (
+              <details>
+                <summary>Account settings</summary>
+                <Send
+                  action="recovery"
+                  token={auth}
+                  label="Generate single-use recovery code"
+                  done={(r: any) => reveal(r.code)}
+                >
+                  <label>
+                    Confirm password
+                    <input name="old" type="password" required />
+                  </label>
+                </Send>
+                {recovery && (
+                  <p>
+                    Keep private · expires in 30 days <code>{recovery}</code>
+                  </p>
+                )}
+                <Send
+                  action="password"
+                  token={auth}
+                  label="Change password and sign out"
+                  done={() => run("logout", { action: "logout" })}
+                >
+                  <label>
+                    Current password
+                    <input type="password" name="old" required />
+                  </label>
+                  <label>
+                    New password
+                    <input
+                      type="password"
+                      name="next"
+                      minLength={10}
+                      required
+                    />
+                  </label>
+                </Send>
+              </details>
+            )}
             <h3>My appointments</h3>
+            <div className="row">
+              <button aria-pressed={!past} onClick={() => archive(false)}>
+                Upcoming
+              </button>
+              <button aria-pressed={past} onClick={() => archive(true)}>
+                Previous
+              </button>
+            </div>
             {!client?.bookings?.length && (
               <p>
                 Appointments made while signed in will appear here. For guest
                 bookings, use your private code.
               </p>
             )}
-            {client?.bookings?.map((x: any) => (
-              <article key={x.id}>
-                <small>{x.status}</small>
-                <h3>{x.service}</h3>
-                {x.day} · {x.time} IST · {x.venue}
-                <p>Starting price at booking {money(x.quoted)}</p>
-                {demo && x.status === "Awaiting payment" && (
-                  <p>
-                    Practice advance {money(x.amount)} · No payment required
-                  </p>
-                )}
-                {!demo && x.status === "Awaiting payment" && (
-                  <Advance payment={x.payment} amount={x.amount} />
-                )}
-                {x.status === "Confirmed" && (
-                  <p>Advance verified · {money(x.amount)}</p>
-                )}
-              </article>
-            ))}
+            {client?.bookings
+              ?.filter(
+                (x: any) =>
+                  past ===
+                  (x.day < today() ||
+                    ["Cancelled", "Completed"].includes(x.status)),
+              )
+              .map((x: any) => (
+                <article key={x.id}>
+                  <small>{x.status}</small>
+                  <h3>{x.service}</h3>
+                  {x.day} · {x.time} IST · {x.venue}
+                  {!demo && (
+                    <History
+                      x={x}
+                      token={auth}
+                      cfg={cfg}
+                      resize={resize}
+                      refresh={dashboard}
+                    />
+                  )}
+                  {demo && x.status === "Awaiting payment" && (
+                    <p>
+                      Practice advance {money(x.amount)} · No payment required
+                    </p>
+                  )}
+                  {!demo && x.status === "Awaiting payment" && (
+                    <Advance payment={x.payment} amount={x.amount} />
+                  )}
+                  {x.status === "Confirmed" && (
+                    <p>Advance verified · {money(x.amount)}</p>
+                  )}
+                </article>
+              ))}
             <button className="line" onClick={() => switchView("track")}>
               Track a guest booking
             </button>
@@ -996,37 +1489,76 @@ export default function Home() {
                 <small>ADMIN · FULL ACCESS</small>
                 <h3>Nisha Makeover</h3>
               </div>
-              <button disabled={busy} onClick={() => demo ? dialog.current?.close() : run("logout", { action: "logout" })}>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  demo
+                    ? dialog.current?.close()
+                    : run("logout", { action: "logout" })
+                }
+              >
                 Sign out <LogOut />
               </button>
             </div>
-            <div className="tabs">
-              <button
-                disabled={busy}
-                className={view === "desk" ? "chosen" : ""}
-                onClick={() => switchView("desk")}
-              >
-                <CalendarDays /> Bookings
-              </button>
-              <button
-                disabled={busy}
-                className={["manage", "edit"].includes(view) ? "chosen" : ""}
-                onClick={() => {
-                  switchView("manage");
-                  reload();
-                }}
-              >
-                <ImagePlus /> Services
-              </button>
-              <button
-                disabled={busy}
-                className={view === "upi" ? "chosen" : ""}
-                onClick={() => switchView("upi")}
-              >
-                <QrCode /> UPI settings
-              </button>
-            </div>
+            {!demo ? (
+              <Sidebar
+                panel={panel}
+                select={selectPanel}
+                view={view}
+                switchView={switchView}
+                reload={reload}
+              />
+            ) : (
+              <div className="tabs">
+                <button
+                  disabled={busy}
+                  className={view === "desk" ? "chosen" : ""}
+                  onClick={() => switchView("desk")}
+                >
+                  <CalendarDays /> Bookings
+                </button>
+                <button
+                  disabled={busy}
+                  className={["manage", "edit"].includes(view) ? "chosen" : ""}
+                  onClick={() => {
+                    switchView("manage");
+                    reload();
+                  }}
+                >
+                  <ImagePlus /> Services
+                </button>
+                <button
+                  disabled={busy}
+                  className={view === "upi" ? "chosen" : ""}
+                  onClick={() => switchView("upi")}
+                >
+                  <QrCode /> UPI settings
+                </button>
+              </div>
+            )}
           </>
+        )}
+        {view === "desk" && !desk && (
+          <React.Suspense fallback="Loading…">
+            <Studio
+              key={panel}
+              panel={panel}
+              items={items}
+              token={key}
+              services={services}
+              resize={resize}
+              reload={reload}
+              open={(id: string) => {
+                selectPanel("Appointments");
+                more(items.length + 20);
+                F("");
+                setTimeout(
+                  () => document.getElementById(id)?.scrollIntoView(),
+                  50,
+                );
+              }}
+            />
+          </React.Suspense>
         )}
         {view === "upi" && <Settings ownerKey={key} demo={demo} />}
         {view === "manage" && (
@@ -1076,7 +1608,7 @@ export default function Home() {
           />
         )}
 
-        {view === "desk" && (
+        {desk && (
           <>
             <h3>Studio bookings</h3>
             <select
@@ -1085,11 +1617,15 @@ export default function Home() {
               onChange={(e) => F(e.target.value)}
             >
               <option value="">All bookings ({items.length})</option>
-              {["Requested", "Awaiting payment", "Confirmed", "Cancelled"].map(
-                (x) => (
-                  <option key={x}>{x}</option>
-                ),
-              )}
+              {[
+                "Requested",
+                "Awaiting payment",
+                "Confirmed",
+                "Completed",
+                "Cancelled",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
             </select>
             <button disabled={busy} onClick={() => run("admin")}>
               Refresh
@@ -1099,14 +1635,26 @@ export default function Home() {
             )}
           </>
         )}
-        {(view === "result" || view === "desk") &&
+        {(view === "result" || desk) &&
           items
             .filter((x) => view === "result" || !filter || filter === x.status)
+            .slice(0, showCount)
             .map((x) => (
-              <article key={x.id || "status"}>
+              <article id={x.id} key={x.id || "status"}>
                 <small>{x.status}</small>
                 <h3>{x.service}</h3>
                 {x.day} · {x.time} IST
+                {view === "result" && !demo && (
+                  <History
+                    x={{ ...x, id: tracking }}
+                    token={auth}
+                    cfg={cfg}
+                    resize={resize}
+                    refresh={() =>
+                      run("track", { id: tracking, action: "track" })
+                    }
+                  />
+                )}
                 {view === "desk" && (
                   <>
                     <p>
@@ -1114,6 +1662,14 @@ export default function Home() {
                       <br />
                       {x.venue} {x.quoted && " · From " + money(x.quoted)}
                     </p>
+                    {!demo && (
+                      <Manage
+                        x={x}
+                        token={key}
+                        cfg={cfg}
+                        refresh={() => run("admin")}
+                      />
+                    )}
                     {x.status === "Requested" && (
                       <form
                         onSubmit={(e) => {
@@ -1128,7 +1684,25 @@ export default function Home() {
                       >
                         <label>
                           Advance (₹)
-                          <input name="amount" required type="number" min="1" />
+                          <input
+                            name="amount"
+                            required
+                            type="number"
+                            min="1"
+                            max={x.quoted}
+                            defaultValue={
+                              cfg.advance
+                                ? Math.min(
+                                    x.quoted || 0,
+                                    cfg.percent
+                                      ? Math.round(
+                                          ((x.quoted || 0) * cfg.advance) / 100,
+                                        )
+                                      : cfg.advance,
+                                  )
+                                : undefined
+                            }
+                          />
                         </label>
                         <p>
                           {demo
@@ -1184,6 +1758,13 @@ export default function Home() {
                 )}
               </article>
             ))}
+        {desk &&
+          items.filter((x) => !filter || filter === x.status).length >
+            showCount && (
+            <button className="solid" onClick={() => more(showCount + 20)}>
+              More appointments
+            </button>
+          )}
       </dialog>
     </>
   );

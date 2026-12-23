@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /api/
+Sitemap: https://nisha-makeover-5nd1.onrender.com/sitemap.xml

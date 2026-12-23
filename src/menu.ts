@@ -24,3 +24,17 @@ export const times = ["06:00", "10:00", "14:00", "18:00"];
 export function today() {
   return new Date(Date.now() + 19800000).toISOString().slice(0, 10);
 }
+export function options(cfg: any, service: any, group = 1, extra = false) {
+  const pack = cfg[service.id] || {};
+  return {
+    minutes: (Number(pack.minutes) || 240) * group + (Number(cfg.buffer) || 0),
+    price:
+      (service.price + (extra ? Number(pack.addPrice) || 0 : 0)) * group +
+      Number(cfg.travel || 0),
+  };
+}
+export function starts(cfg: any): string[] {
+  return cfg.hours ? cfg.hours.split(",").map((x: string) => x.trim()) : times;
+}
+export const mins = (t: string) =>
+  Number(t.slice(0, 2)) * 60 + Number(t.slice(3));

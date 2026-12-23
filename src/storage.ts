@@ -11,6 +11,14 @@ else if (
   db.exec(
     "CREATE TABLE payment_settings(id INTEGER PRIMARY KEY,upi TEXT NOT NULL,payee TEXT NOT NULL)",
   );
+if (
+  !db
+    .prepare("SELECT name FROM sqlite_master WHERE name='studio_records'")
+    .get()
+)
+  db.exec(
+    readFileSync(new URL("../migrations/003.sql", import.meta.url), "utf8"),
+  );
 export const env = {
   DB: {
     prepare(sql: string) {
