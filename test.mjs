@@ -5,7 +5,13 @@ const password = randomBytes(24).toString("hex");
 process.env.ADMIN_SALT = randomBytes(16).toString("hex");
 let hash = Buffer.from(password);
 for (let i = 0; i < 6; i++)
-  hash = pbkdf2Sync(hash, process.env.ADMIN_SALT + ":" + i, 100000, 32, "sha256");
+  hash = pbkdf2Sync(
+    hash,
+    process.env.ADMIN_SALT + ":" + i,
+    100000,
+    32,
+    "sha256",
+  );
 process.env.ADMIN_DIGEST = hash.toString("hex");
 process.env.TEST_RUN = "yes";
 delete process.env.BOOKING_ORIGIN;
@@ -13,12 +19,15 @@ delete process.env.SQLITE_FILE;
 delete process.env.RENDER;
 const app = (await import("./server.mjs")).default;
 const server = app.listen(0, "127.0.0.1", async () => {
-  const login = await fetch("http://127.0.0.1:" + server.address().port + "/api/appointments", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({action: "login", email: "admin", password}),
-  });
-  const {token: key} = await login.json();
+  const login = await fetch(
+    "http://127.0.0.1:" + server.address().port + "/api/appointments",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "login", email: "admin", password }),
+    },
+  );
+  const { token: key } = await login.json();
   const seed = await fetch(
     "http://127.0.0.1:" + server.address().port + "/api/appointments",
     {

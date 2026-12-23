@@ -6,7 +6,13 @@ process.env.TEST_RUN = "1";
 process.env.ADMIN_SALT = randomBytes(16).toString("hex");
 let hash = Buffer.from(password);
 for (let i = 0; i < 6; i++)
-  hash = pbkdf2Sync(hash, process.env.ADMIN_SALT + ":" + i, 100000, 32, "sha256");
+  hash = pbkdf2Sync(
+    hash,
+    process.env.ADMIN_SALT + ":" + i,
+    100000,
+    32,
+    "sha256",
+  );
 process.env.ADMIN_DIGEST = hash.toString("hex");
 for (const k of ["BOOKING_ORIGIN", "RENDER", "SQLITE_FILE"])
   delete process.env[k];
@@ -21,7 +27,11 @@ async function api(body, token, status = 200, q = "") {
     headers: {
       "Content-Type": "application/json",
       ...(token
-        ? { [token === owner && body?.action !== "logout" ? "x-studio-key" : "x-customer-session"]: token }
+        ? {
+            [token === owner && body?.action !== "logout"
+              ? "x-studio-key"
+              : "x-customer-session"]: token,
+          }
         : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -36,9 +46,9 @@ try {
     email: "demo@example.invalid",
     password: randomBytes(20).toString("hex"),
   };
-  const login = {action: "login", email: "admin", password};
-  await api({...login, password: "wrong-password"}, null, 401);
-  await api({...reg, email: "admin", role: "admin"}, null, 400);
+  const login = { action: "login", email: "admin", password };
+  await api({ ...login, password: "wrong-password" }, null, 401);
+  await api({ ...reg, email: "admin", role: "admin" }, null, 400);
   const profile = await api(login);
   assert.equal(profile.role, "admin");
   owner = password;
@@ -46,7 +56,7 @@ try {
   owner = profile.token;
   assert.notEqual(owner, password);
   await api(null, owner, 200, "?admin=1");
-  const first = await api({...reg, role: "admin"});
+  const first = await api({ ...reg, role: "admin" });
   assert.equal(first.role, "client");
   await api(reg, null, 409);
   await api({ ...reg, action: "login", password: "bad-password" }, null, 401);
@@ -57,7 +67,8 @@ try {
     name: "Wedding trial",
     description: "Sample session",
     price: 1500,
-    photo: "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==",
+    photo:
+      "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD5/ooooA//2Q==",
   };
   await api(svc, first.token, 403);
   const created = await api(svc, owner);
@@ -121,9 +132,9 @@ try {
     (await api(null, logged.token, 200, "?mine=1")).bookings[0].quoted,
     1500,
   );
-  await api({action: "logout"}, owner);
+  await api({ action: "logout" }, owner);
   await api(null, owner, 403, "?admin=1");
-  await api({action: "get-upi"}, owner, 403);
+  await api({ action: "get-upi" }, owner, 403);
   console.log(
     "Passed account isolation, service uploads, pricing, booking history and logout.",
   );

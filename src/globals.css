@@ -69,7 +69,7 @@ nav {
 nav a {
   width: fit-content;
   border-bottom: 1px solid transparent;
-  transition: border-color .2s ease;
+  transition: border-color 0.2s ease;
 }
 nav a[aria-current="location"] {
   border-color: currentColor;
@@ -995,5 +995,486 @@ dialog[open] {
   }
   .tabs svg {
     display: none;
+  }
+}
+@font-face {
+  font-family: DM;
+  src: url(/dm-sans.woff2);
+  font-display: swap;
+}
+@font-face {
+  font-family: Cormorant;
+  src: url(/cormorant-garamond.woff2);
+  font-display: swap;
+}
+:root {
+  --wine: #783747;
+  --deep: #50232f;
+  --gold: #c6a477;
+  --paper: #fff9f2;
+}
+body {
+  background: var(--paper);
+  color: #292321;
+  font-family: DM, sans-serif;
+}
+h1,
+h2,
+h3,
+strong,
+.logo {
+  font-family: Cormorant, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+.logo {
+  letter-spacing: 0.12em;
+}
+.logo small {
+  font-family: DM;
+  text-align: center;
+}
+header {
+  transition: background 0.3s;
+  color: var(--deep);
+  background: var(--paper);
+  margin-bottom: -86px;
+}
+header.over {
+  background: transparent;
+  color: white;
+  border-color: #ffffff40;
+}
+header.over .solid,
+.intro .solid {
+  background: var(--paper);
+  color: var(--deep);
+}
+.hero {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  min-height: clamp(670px, 94svh, 960px);
+  color: white;
+  background: #32151d;
+}
+.hero .feature {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  z-index: -1;
+}
+.hero .feature img {
+  width: 78%;
+  left: auto;
+  object-position: center 39%;
+  animation: appear 0.8s both;
+}
+@keyframes appear {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.hero .feature:after {
+  background:
+    linear-gradient(90deg, #32151d 22%, #32151dc7 37%, #32151d00 75%),
+    linear-gradient(#1f0a1099, transparent 27%, transparent 77%, #22081477);
+}
+.intro {
+  padding: 140px 0 110px 7%;
+  max-width: 53%;
+}
+.intro h1 {
+  font-size: clamp(84px, 9vw, 156px);
+  line-height: 0.9;
+}
+.intro em,
+.intro small,
+.location {
+  color: #efd5ad;
+}
+.intro p {
+  color: #fff9f2;
+  max-width: 365px;
+}
+.controls {
+  left: auto;
+  right: 6%;
+  bottom: 5%;
+}
+.controls button {
+  background: #29131a55;
+  border: 1px solid #ffffff99;
+  color: white;
+}
+.controls small {
+  margin-right: 12px;
+}
+.solid {
+  background: var(--deep);
+}
+.solid:hover {
+  background: var(--wine);
+  color: white;
+}
+em,
+small {
+  color: var(--wine);
+}
+.over small,
+footer small {
+  color: inherit;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.row select {
+  width: auto;
+}
+.row button[aria-pressed="true"] {
+  color: var(--wine);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.look p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.look .row {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.gallery {
+  align-items: start;
+  margin-top: 30px;
+}
+.gallery button:nth-child(even) {
+  margin-top: 4vw;
+}
+.gallery button:nth-child(odd) img {
+  aspect-ratio: 3/4;
+}
+.gallery button:nth-child(even) img {
+  aspect-ratio: 4/5;
+}
+#about {
+  background: var(--deep);
+  color: white;
+}
+#about em,
+#about small {
+  color: var(--gold);
+}
+#about p {
+  color: white;
+}
+#about .solid {
+  background: var(--paper);
+  color: var(--deep);
+}
+.faq p,
+#about p {
+  max-width: 600px;
+}
+details {
+  border-top: 1px solid #c6a47788;
+  padding: 18px 0;
+  max-width: 850px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--deep);
+  margin-bottom: 6px;
+}
+footer {
+  flex-wrap: wrap;
+  height: auto;
+  gap: 24px;
+  padding: 48px 6% 95px;
+  background: var(--deep);
+  color: white;
+}
+.dock {
+  display: none;
+}
+.whats {
+  position: fixed;
+  right: 18px;
+  bottom: 84px;
+  z-index: 4;
+  padding: 16px;
+  background: var(--deep);
+  color: white;
+  border-radius: 50%;
+}
+dialog.cinema {
+  width: min(95vw, 1050px);
+}
+.cinema .zoom img {
+  object-fit: contain;
+  max-height: 60vh;
+}
+.cinema .zoom {
+  background: #29131a;
+}
+@media (max-width: 760px) {
+  header {
+    margin-bottom: -68px;
+  }
+  .hero {
+    min-height: 88svh;
+    align-items: end;
+  }
+  .hero .feature img {
+    width: 100%;
+    height: 84%;
+    object-position: 53% 35%;
+  }
+  .hero .feature:after {
+    background: linear-gradient(
+      #16091299,
+      transparent 27%,
+      #32151d44 42%,
+      #32151d 83%
+    );
+  }
+  .intro {
+    align-self: end;
+    max-width: none;
+    padding: 310px 6% 96px;
+  }
+  .intro h1 {
+    font-size: 68px;
+    margin: 18px 0;
+  }
+  .intro p {
+    font-size: 15px;
+  }
+  .intro .actions {
+    gap: 15px;
+    flex-wrap: wrap;
+    margin: 20px 0 0;
+  }
+  .intro .line {
+    font-size: 13px;
+  }
+  .controls {
+    bottom: 23px;
+    left: 6%;
+    right: 6%;
+  }
+  .controls small {
+    margin-right: auto;
+  }
+  .dock {
+    display: flex;
+    position: fixed;
+    bottom: 12px;
+    left: 5%;
+    width: 90%;
+    z-index: 3;
+    justify-content: center;
+  }
+  .gallery button:nth-child(even) {
+    margin-top: 0;
+  }
+  .row {
+    gap: 12px;
+  }
+  .intro .solid {
+    padding: 14px;
+  }
+  nav.show {
+    background: var(--paper);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.hero .feature {
+  z-index: auto;
+}
+.intro {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.intro a,
+.intro button {
+  pointer-events: auto;
+}
+.hero .feature .controls {
+  z-index: 2;
+}
+.hero .feature:after {
+  z-index: 0;
+}
+.intro h1 {
+  overflow-wrap: anywhere;
+}
+.trail {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.trail b {
+  font-weight: 400;
+  color: #655453;
+}
+.trail b[aria-current="true"] {
+  background: var(--deep);
+  color: white;
+  padding: 2px 6px;
+}
+.send {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+.send .solid {
+  justify-self: start;
+}
+textarea {
+  display: block;
+  padding: 12px;
+  width: 100%;
+  min-height: 92px;
+  font: inherit;
+}
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--wine);
+}
+.wizard .progress {
+  display: flex;
+  flex-wrap: wrap;
+}
+.wizard .progress button {
+  font-size: 12px;
+}
+.portal:has(aside) {
+  width: min(1120px, 96vw);
+  padding-left: 244px;
+  position: fixed;
+  overflow: auto;
+}
+.portal aside {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--deep);
+  color: white;
+  width: 210px;
+  min-height: 100%;
+  padding: 24px 0;
+}
+.portal aside button {
+  padding: 12px 22px;
+  font-size: 14px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.portal aside [aria-pressed="true"] {
+  background: var(--wine);
+  color: #ffe4ae;
+}
+.metrics,
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+  gap: 8px;
+  margin: 18px 0;
+}
+.metrics div,
+.calendar > div {
+  background: #f7ecdf;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.metrics strong {
+  display: block;
+  font-size: 30px;
+  margin: 6px 0;
+}
+.calendar:not(.Day) {
+  grid-template-columns: repeat(7, minmax(85px, 1fr));
+  overflow: auto;
+}
+.calendar > div {
+  min-height: 100px;
+  font-size: 12px;
+  padding: 6px;
+}
+.calendar button {
+  width: 100%;
+  font-size: 12px;
+  display: block;
+  background: #f3cf91;
+  margin: 6px 0;
+  text-align: left;
+  padding: 5px;
+}
+.calendar [data-status="Confirmed"] {
+  background: #c1dec4;
+}
+.calendar [data-status="Cancelled"] {
+  background: #edb8b2;
+}
+.calendar [data-status="Completed"] {
+  background: white;
+}
+.studio meter {
+  width: 50%;
+  accent-color: var(--wine);
+}
+.pair {
+  position: relative;
+}
+.pair img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.pair img + img {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 var(--cut, 50%));
+}
+.pair input {
+  width: 100%;
+}
+@media (max-width: 850px) {
+  .portal:has(aside) {
+    padding: 45px 18px;
+  }
+  .portal aside {
+    position: static;
+    min-height: 0;
+    width: 100%;
+    flex-direction: row;
+    overflow: auto;
+    margin: 12px 0;
+  }
+  .portal aside button {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .portal aside {
+    padding: 0;
   }
 }

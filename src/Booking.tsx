@@ -1,7 +1,7 @@
 import { reserved } from "./practice";
 import React, { useState, useEffect } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check } from "lucide-react";
-import { times, today } from "./menu";
+import { times, today, starts, options } from "./menu";
 export const demo = import.meta.env.VITE_STUDIO_DEMO === "true";
 const fmt = (value: number) => "₹" + value.toLocaleString("en-IN");
 const label = (day: string) =>
@@ -13,8 +13,9 @@ const label = (day: string) =>
   });
 const clock = (t: string) => Number(t.slice(0, 2)) % 12 || 12;
 const timeLabel = (t: string) =>
-  clock(t) + ":00 " + (Number(t.slice(0, 2)) >= 12 ? "PM" : "AM");
+  clock(t) + t.slice(2) + " " + (Number(t.slice(0, 2)) >= 12 ? "PM" : "AM");
 export function Booking({
+  cfg,
   services,
   initial,
   client,
@@ -26,7 +27,10 @@ export function Booking({
   failed,
   retry,
 }: any) {
-  const [step, go] = useState(0),
+  const [group, count] = useState(1),
+    [extra, add] = useState(false),
+    [coupon, discount] = useState("");
+  const [step, go] = useState(-1),
     [choice, pick] = useState(initial),
     [day, date] = useState(""),
     [slot, choose] = useState(""),
@@ -39,6 +43,8 @@ export function Booking({
     venue: demo ? "Demo studio" : "",
   });
   const service = services.find((s: any) => s.name === choice) || services[0];
+  const { minutes, price } = options(cfg, service, group, extra);
+  const pack = cfg[service.id] || {};
   function move(i: number) {
     go(i);
     document.querySelector("dialog")?.scrollTo(0, 0);
@@ -57,14 +63,17 @@ export function Booking({
       try {
         let taken: string[] = demo ? reserved(day) : [];
         if (!demo) {
-          const r = await fetch("/api/appointments?day=" + day, {
-            signal: abort.signal,
-            cache: "no-store",
-          });
+          const r = await fetch(
+            "/api/appointments?day=" + day + "&minutes=" + minutes,
+            {
+              signal: abort.signal,
+              cache: "no-store",
+            },
+          );
           if (!r.ok) throw Error();
-          taken = (await r.json()).unavailable;
+          taken = ((await r.json()) as any).unavailable;
         }
-        const available = times.filter(
+        const available = starts(cfg).filter(
           (t) =>
             !taken.includes(t) &&
             Date.parse(day + "T" + t + ":00+05:30") > Date.now(),
@@ -79,11 +88,12 @@ export function Booking({
     }
     check();
     return () => abort.abort();
-  }, [day, attempt]);
+  }, [day, attempt, minutes]);
   const days = Array.from({ length: 7 }, (_, i) =>
     new Date(Date.parse(today()) + 86400000 * i).toISOString().slice(0, 10),
   );
-  const valid = slot && free.includes(slot) && !loading && !failed;
+  const valid =
+    (step === -1 || (slot && free.includes(slot))) && !loading && !failed;
   return (
     <form
       className="wizard"
@@ -96,6 +106,10 @@ export function Booking({
         }
         onSubmit({
           ...details,
+          group,
+          extra,
+          coupon,
+          total: price,
           day,
           time: slot,
           service: service.name,
@@ -105,14 +119,17 @@ export function Booking({
     >
       <h3>
         {
-          ["Choose your appointment", "Your details", "Review your request"][
-            step
-          ]
+          [
+            "Build your package",
+            "Choose your appointment",
+            "Your details",
+            "Review your request",
+          ][step + 1]
         }
       </h3>
       <div className="progress">
-        {["Date & time", "Details", "Review"].map((n, i) => {
-          const pos = i;
+        {["Package", "Time", "Details", "Review"].map((n, i) => {
+          const pos = i - 1;
           return (
             <button
               key={n}
@@ -130,7 +147,9 @@ export function Booking({
         <img src={service.image} alt="" />
         <div>
           <b>{service.name}</b>
-          <p>From {fmt(service.price)}</p>
+          <p>
+            {fmt(price)} · {minutes} min incl. buffer
+          </p>
           {step > 0 && (
             <div>
               {label(day)} · {timeLabel(slot)} IST
@@ -138,17 +157,55 @@ export function Booking({
           )}
         </div>
       </div>
-      {step === 0 && (
+      {step === -1 && (
         <>
           <label>
             Makeup service
-            <select value={service.name} onChange={(e) => pick(e.target.value)}>
+            <select
+              value={service.name}
+              onChange={(e) => {
+                pick(e.target.value);
+                add(false);
+                setDate("");
+              }}
+            >
               {services.map((s: any) => (
                 <option key={s.id}>{s.name}</option>
               ))}
             </select>
           </label>
-          <p>{service.description}</p>
+          <p>
+            {service.description} {pack.includes}
+          </p>
+          <label>
+            People
+            <input
+              type="number"
+              min="1"
+              max="12"
+              value={group || ""}
+              onChange={(e) => {
+                count(Number(e.target.value));
+                setDate("");
+              }}
+              required
+            />
+          </label>
+          {pack.add && (
+            <label>
+              <input
+                type="checkbox"
+                checked={extra}
+                onChange={(e) => add(e.target.checked)}
+              />
+              {pack.add} +{fmt(pack.addPrice)} per person
+            </label>
+          )}
+          {cfg.travel > 0 && <p>Includes {fmt(cfg.travel)} travel fee</p>}
+        </>
+      )}
+      {step === 0 && (
+        <>
           <label>
             Event date
             <input
@@ -198,7 +255,7 @@ export function Booking({
           </div>
           {status === "ready" && (
             <div className="slots">
-              {times.map((t) => (
+              {starts(cfg).map((t) => (
                 <button
                   type="button"
                   disabled={!free.includes(t)}
@@ -262,6 +319,16 @@ export function Booking({
           <p>Practice only. No appointment or payment will be created.</p>
         ) : (
           <>
+            <p>{cfg.policy}</p>
+            <label>
+              Coupon (optional)
+              <input
+                value={coupon}
+                onChange={(e) => discount(e.target.value)}
+                maxLength={40}
+              />
+            </label>
+            <p>Any valid discount applies on submission.</p>
             <p>
               <b>{details.name}</b>
               <br />
@@ -281,7 +348,7 @@ export function Booking({
         </button>
       )}
       <div className="next">
-        {step > 0 && (
+        {step >= 0 && (
           <button type="button" disabled={busy} onClick={() => move(step - 1)}>
             <ArrowLeft /> Back
           </button>

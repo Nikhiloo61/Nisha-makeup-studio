@@ -1,5 +1,5 @@
 import { env } from "./storage.ts";
-import { menu, times, today } from "./menu.ts";
+import { menu, times, today, starts, mins, options } from "./menu.ts";
 export const dynamic = "force-dynamic";
 const out = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -8,14 +8,22 @@ async function owner(r: Request) {
   const key = r.headers.get("x-studio-key");
   if (!key) return false;
   if (!/^admin_[a-f0-9]{64}$/.test(key)) return false;
-  const row = await env.DB!.prepare(
-    "SELECT id FROM sessions WHERE id=? AND customer=? AND expires>?",
-  ).bind(hex(await crypto.subtle.digest("SHA-256", encode(key))), adminId, Date.now()).first();
+  const row = await env
+    .DB!.prepare(
+      "SELECT id FROM sessions WHERE id=? AND customer=? AND expires>?",
+    )
+    .bind(
+      hex(await crypto.subtle.digest("SHA-256", encode(key))),
+      adminId,
+      Date.now(),
+    )
+    .first();
   return !!row;
 }
 const adminId = "admin-v2";
 async function ownerPassword(password: string) {
-  const salt = process.env.ADMIN_SALT, expected = process.env.ADMIN_DIGEST;
+  const salt = process.env.ADMIN_SALT,
+    expected = process.env.ADMIN_DIGEST;
   if (!salt || !expected || password.length > 128) return false;
   return (await digest(password, salt)) === expected;
 }
@@ -61,7 +69,7 @@ async function customer(r: Request) {
       "SELECT c.id,c.name,c.email FROM customers c JOIN sessions s ON s.customer=c.id WHERE s.id=? AND s.expires>?",
     )
     .bind(await sessionId(r), Date.now())
-    .first() as Promise<any>;
+    .first() as any;
 }
 async function account(r: Request, b: any) {
   const db = env.DB!;
@@ -76,7 +84,11 @@ async function account(r: Request, b: any) {
   const name = typeof b.name === "string" ? b.name.trim() : "";
   // Customer IDs are random hex. The reserved admin principal cannot be registered.
   if (email === "admin" && b.action === "login") {
-    if (typeof b.password !== "string" || !b.password || !(await ownerPassword(b.password)))
+    if (
+      typeof b.password !== "string" ||
+      !b.password ||
+      !(await ownerPassword(b.password))
+    )
       return fail("Check your username and password.", 401);
     return startSession(adminId, "Nisha Makeover", "");
   }
@@ -184,6 +196,7 @@ async function saveService(r: Request, b: any) {
     )
   )
     return fail("This service name is already used.", 409);
+  if (b.photo && !jpeg(b.photo)) return fail("Use a valid JPEG.");
   if (!prev && !b.photo) return fail("Choose a service image.");
   if (
     b.photo &&
@@ -213,6 +226,368 @@ async function saveService(r: Request, b: any) {
   return out({ id, services: await catalog() });
 }
 
+const getRecord = async (id: string) =>
+  JSON.parse(
+    (
+      (await env
+        .DB!.prepare("SELECT data FROM studio_records WHERE id=?")
+        .bind(id)
+        .first()) as any
+    )?.data || "{}",
+  );
+async function saveRecord(id: string, kind: string, value: any) {
+  await env
+    .DB!.prepare(
+      "INSERT OR REPLACE INTO studio_records(id,kind,data,created) VALUES(?,?,?,?)",
+    )
+    .bind(id, kind, JSON.stringify(value), Date.now())
+    .run();
+}
+async function records(kind: string) {
+  return (
+    await env
+      .DB!.prepare(
+        "SELECT id,data,created FROM studio_records WHERE kind=? ORDER BY created DESC LIMIT 100",
+      )
+      .bind(kind)
+      .all()
+  ).results.map((x: any) => ({
+    ...JSON.parse(x.data),
+    id: x.id,
+    created: x.created,
+  }));
+}
+const num = (n: any, min: number, max: number) =>
+  Number.isSafeInteger(n) && n >= min && n <= max;
+const str = (v: any, n = 180) =>
+  typeof v === "string" && v.trim().length > 0 && v.length <= n;
+const jpeg = (v: any) => {
+  try {
+    if (!str(v, 390000) || !v.startsWith("data:image/jpeg;base64,/9j/"))
+      return false;
+    const d = atob(v.slice(23));
+    return (
+      d.length > 100 && d.endsWith("\xff\xd9") && /\xff[\xc0\xc1\xc2]/.test(d)
+    );
+  } catch {
+    return false;
+  }
+};
+const validDate = (d: string) =>
+  /^\d{4}-\d\d-\d\d$/.test(d) &&
+  Number.isFinite(Date.parse(d)) &&
+  new Date(d).toISOString().slice(0, 10) === d;
+const validTime = (t: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+function allowed(c: any, d: string, t: string, m: number) {
+  return (
+    str(d, 10) &&
+    str(t, 5) &&
+    validDate(d) &&
+    validTime(t) &&
+    starts(c).includes(t) &&
+    !c.blocked?.split(/[,\s]+/).includes(d) &&
+    Date.parse(d + "T" + t + ":00+05:30") > Date.now() &&
+    mins(t) + m <= 1440
+  );
+}
+const startSQL =
+  "(CAST(substr(time,1,2) AS INTEGER)*60+CAST(substr(time,4,2) AS INTEGER))";
+const availableSQL =
+  "NOT EXISTS (SELECT 1 FROM bookings WHERE day=? AND id<>? AND slot IS NOT NULL AND " +
+  startSQL +
+  "<? AND " +
+  startSQL +
+  "+minutes>?)";
+function range(day: string, id: string, time: string, minutes: number) {
+  return [day, id, mins(time) + minutes, mins(time)];
+}
+async function extra(r: Request, b: any) {
+  const db = env.DB!,
+    { action, id } = b;
+  const cfg = await getRecord("site");
+  if (action === "recovery") {
+    const u = await customer(r);
+    if (!u) return fail("Sign in first.", 401);
+    const row: any = await db
+      .prepare("SELECT salt,digest FROM customers WHERE id=?")
+      .bind(u.id)
+      .first();
+    if (!str(b.old, 128) || (await digest(b.old, row.salt)) !== row.digest)
+      return fail("Check current password.");
+    const code = random();
+    await saveRecord("reset:" + u.id, "reset", {
+      hash: hex(await crypto.subtle.digest("SHA-256", encode(code))),
+    });
+    return out({ code });
+  }
+  if (action === "reset") {
+    if (
+      !str(b.email, 200) ||
+      !str(b.next, 128) ||
+      b.next.length < 10 ||
+      !str(b.code, 32)
+    )
+      return fail("Check your details.");
+    const u: any = await db
+      .prepare("SELECT id FROM customers WHERE email=?")
+      .bind(b.email.trim().toLowerCase())
+      .first();
+    const hash = hex(await crypto.subtle.digest("SHA-256", encode(b.code)));
+    const del = await db
+      .prepare("DELETE FROM studio_records WHERE id=? AND data=? AND created>?")
+      .bind(
+        "reset:" + (u?.id || ""),
+        JSON.stringify({ hash }),
+        Date.now() - 30 * 86400000,
+      )
+      .run();
+    if (!del.meta.changes || !u)
+      return fail("Invalid or expired recovery code.");
+    const salt = random();
+    await db
+      .prepare("DELETE FROM studio_records WHERE id=?")
+      .bind("reset:" + u.id)
+      .run();
+    await db
+      .prepare("UPDATE customers SET salt=?,digest=? WHERE id=?")
+      .bind(salt, await digest(b.next, salt), u.id)
+      .run();
+    await db.prepare("DELETE FROM sessions WHERE customer=?").bind(u.id).run();
+    return out({ ok: true });
+  }
+  if (action === "studio") {
+    const images = (
+      await db
+        .prepare("SELECT id,created FROM studio_records WHERE kind='image'")
+        .all()
+    ).results;
+    for (const x of images as any[])
+      cfg[x.id] = "/api/appointments?image=" + x.id + "&v=" + x.created;
+    const reviews = (await records("published")).map(
+      ({ text, rating, service }) => ({ text, rating, service }),
+    );
+    const { couponCode, couponLimit, couponEnd, couponRate, ...site } = cfg;
+    return out({ ...site, reviews });
+  }
+  if (action === "preferences" || action === "password") {
+    const u = await customer(r);
+    if (!u) return fail("Please sign in.", 401);
+    if (action === "password") {
+      const row: any = await db
+        .prepare("SELECT salt,digest FROM customers WHERE id=?")
+        .bind(u.id)
+        .first();
+      if (
+        !str(b.old, 128) ||
+        !str(b.next, 128) ||
+        b.next.length < 10 ||
+        (await digest(b.old, row.salt)) !== row.digest
+      )
+        return fail(
+          "Check your password and enter at least ten new characters.",
+        );
+      const salt = random();
+      await db
+        .prepare("DELETE FROM studio_records WHERE id=?")
+        .bind("reset:" + u.id)
+        .run();
+      await db
+        .prepare("UPDATE customers SET salt=?,digest=? WHERE id=?")
+        .bind(salt, await digest(b.next, salt), u.id)
+        .run();
+      await db
+        .prepare("DELETE FROM sessions WHERE customer=?")
+        .bind(u.id)
+        .run();
+      return out({ ok: true });
+    }
+    const before = await getRecord("client:" + u.id);
+    if (b.image && !jpeg(b.image)) return fail("Invalid reference photo.");
+    const data = {
+      notes: String(b.notes || "").slice(0, 400),
+      looks: Array.isArray(b.looks)
+        ? b.looks.filter((i: any) => num(i, 0, 3)).slice(0, 4)
+        : [],
+      reference: b.remove ? null : b.image || before.reference || null,
+    };
+    await saveRecord("client:" + u.id, "private", data);
+    return out(data);
+  }
+  if (action === "enquire") {
+    if (!str(b.name, 80) || !/^\d{10}$/.test(b.phone) || !str(b.text, 500))
+      return fail("Include a name, phone and message.");
+    await saveRecord(random(), "enquiry", {
+      name: b.name,
+      phone: b.phone,
+      text: b.text,
+    });
+    return out({ ok: true });
+  }
+  if (["change", "review", "submit-proof"].includes(action)) {
+    if (!str(id, 32)) return fail("Missing private code");
+    const row: any = await db
+      .prepare("SELECT * FROM bookings WHERE id=?")
+      .bind(id)
+      .first();
+    if (!row) return fail("Unknown booking.", 404);
+    if (row.customer && row.customer !== (await customer(r))?.id)
+      return fail("Sign in to your booking account.", 403);
+    if (action === "review") {
+      if (
+        row.status !== "Completed" ||
+        !num(b.rating, 1, 5) ||
+        !str(b.text, 500)
+      )
+        return fail("Only completed appointments can be reviewed.");
+      const res = await db
+        .prepare("INSERT OR IGNORE INTO studio_records VALUES(?,?,?,?)")
+        .bind(
+          "review:" + id,
+          "review",
+          JSON.stringify({
+            text: b.text,
+            rating: b.rating,
+            service: row.service,
+          }),
+          Date.now(),
+        )
+        .run();
+      return res.meta.changes
+        ? out({ ok: true })
+        : fail("Already reviewed.", 409);
+    }
+    if (action === "change") {
+      if (b.type !== "cancel" && !allowed(cfg, b.day, b.time, row.minutes))
+        return fail("Select a valid appointment time.");
+      const request = b.type === "cancel" ? "Cancel" : b.day + " " + b.time;
+      const res = await db
+        .prepare(
+          "UPDATE bookings SET change=? WHERE id=? AND status NOT IN ('Cancelled','Completed')",
+        )
+        .bind(request, id)
+        .run();
+      return res.meta.changes
+        ? out({ ok: true })
+        : fail("Appointment closed.", 409);
+    }
+    if (
+      !/^[a-zA-Z0-9-]{6,40}$/.test(b.reference) ||
+      typeof b.reference !== "string" ||
+      (b.image && !jpeg(b.image))
+    )
+      return fail("Use a valid transaction reference and JPEG.");
+    try {
+      const res = await db
+        .prepare(
+          "UPDATE bookings SET reference=?,proof=?,rejection=NULL WHERE id=? AND status='Awaiting payment' AND reference IS NULL",
+        )
+        .bind(b.reference.toUpperCase(), b.image || null, id)
+        .run();
+      return res.meta.changes
+        ? out({ ok: true })
+        : fail("Already submitted or payment unavailable.", 409);
+    } catch {
+      return fail("Reference already used.", 409);
+    }
+  }
+  if (!(await owner(r))) return fail("Sign in as admin.", 403);
+  if (action === "business")
+    return out({
+      cfg,
+      reviews: [
+        ...(await records("review")),
+        ...(await records("published")).map((r: any) => ({ ...r, show: true })),
+      ],
+      enquiries: await records("enquiry"),
+      audit: await records("audit"),
+    });
+  if (action === "proof")
+    return out(
+      await db
+        .prepare("SELECT proof FROM bookings WHERE id=?")
+        .bind(id)
+        .first(),
+    );
+  if (action === "publish") {
+    await db
+      .prepare(
+        "UPDATE studio_records SET kind=? WHERE id=? AND kind IN ('review','published')",
+      )
+      .bind(b.show ? "published" : "review", id)
+      .run();
+  } else if (action === "image") {
+    if (!/^(look|before)[0-3]$/.test(id) || !jpeg(b.image))
+      return fail("Invalid photo");
+    await saveRecord(id, "image", b.image);
+  } else if (action === "configure") {
+    const c = b.cfg;
+    if (
+      !c ||
+      typeof c !== "object" ||
+      Array.isArray(c) ||
+      JSON.stringify(c).length > 25000
+    )
+      return fail("Check settings.");
+    const clean: any = {};
+    for (const k of "headline accent intro about address phone instagram whatsapp banner policy faq hours blocked couponCode couponEnd title0 title1 title2 title3 category0 category1 category2 category3".split(
+      " ",
+    )) {
+      if (c[k] && !str(c[k], k === "faq" ? 3000 : 700))
+        return fail("Check " + k);
+      clean[k] = c[k]?.trim() || "";
+    }
+    if (
+      !starts(clean).every(validTime) ||
+      starts(clean).length > 30 ||
+      clean.blocked.split(/[,\s]+/).some((x: string) => x && !validDate(x)) ||
+      !/^([0-9]{10,15})?$/.test(clean.whatsapp) ||
+      !/^\+?[0-9 ]*$/.test(clean.phone) ||
+      !/^[\w.]*$/.test(clean.instagram)
+    )
+      return fail("Check hours, blocked dates or contact details.");
+    for (const [k, max] of Object.entries({
+      travel: 100000,
+      buffer: 360,
+      advance: 1000000,
+      deadline: 720,
+      couponRate: 95,
+      couponLimit: 10000,
+    })) {
+      if (!num(Number(c[k] || 0), 0, max)) return fail("Check " + k);
+      clean[k] = Number(c[k] || 0);
+    }
+    if (
+      clean.couponCode &&
+      (!validDate(clean.couponEnd) || !clean.couponLimit || !clean.couponRate)
+    )
+      return fail("Set expiry, discount and usage limit.");
+    clean.percent = !!c.percent;
+    clean.guide = !!c.guide;
+    if (clean.percent && clean.advance > 100)
+      return fail("Percentage exceeds 100.");
+    for (const x of await catalog()) {
+      const p = c[x.id];
+      if (!p) continue;
+      if (
+        !num(Number(p.minutes || 240), 15, 720) ||
+        !num(Number(p.addPrice || 0), 0, 100000)
+      )
+        return fail("Check package duration and add-on.");
+      clean[x.id] = {
+        category: String(p.category || "").slice(0, 40),
+        includes: String(p.includes || "").slice(0, 400),
+        minutes: Number(p.minutes || 240),
+        add: String(p.add || "").slice(0, 80),
+        addPrice: Number(p.addPrice || 0),
+        featured: !!p.featured,
+      };
+    }
+    await saveRecord("site", "config", clean);
+  } else return fail("Unknown operation.");
+  await saveRecord(random(), "audit", { action });
+  return out({ ok: true });
+}
+
 async function paymentDetails() {
   return await env
     .DB!.prepare("SELECT upi,payee FROM payment_settings WHERE id=1")
@@ -230,11 +605,14 @@ export async function GET(r: Request) {
   const q = new URL(r.url).searchParams;
   if (q.has("catalog")) return out(await catalog());
   if (q.has("image")) {
-    const pic: any = await db
-      .prepare("SELECT photo FROM services WHERE id=?")
-      .bind(q.get("image"))
-      .first();
-    if (!pic?.photo) return fail("Image not found.", 404);
+    const image = q.get("image") || "";
+    const pic: any = /^(look|before)[0-3]$/.test(image)
+      ? { photo: await getRecord(image) }
+      : await db
+          .prepare("SELECT photo FROM services WHERE id=?")
+          .bind(q.get("image"))
+          .first();
+    if (typeof pic?.photo !== "string") return fail("Image not found.", 404);
     const data = Uint8Array.from(atob(pic.photo.split(",")[1]), (x) =>
       x.charCodeAt(0),
     );
@@ -251,12 +629,13 @@ export async function GET(r: Request) {
     if (!u) return fail("Please sign in again.", 401);
     const pay = await paymentDetails();
     return out({
+      preferences: await getRecord("client:" + u.id),
       name: u.name,
       email: u.email,
       bookings: (
         await db
           .prepare(
-            "SELECT id,service,day,time,status,amount,link,venue,quoted FROM bookings WHERE customer=? ORDER BY created DESC",
+            "SELECT id,service,day,time,status,amount,link,venue,quoted,change,reference,rejection,paid,refunded,ledger,due,packageInfo FROM bookings WHERE customer=? ORDER BY created DESC",
           )
           .bind(u.id)
           .all()
@@ -274,20 +653,35 @@ export async function GET(r: Request) {
     return out(
       (
         await db
-          .prepare("SELECT * FROM bookings ORDER BY day,time,created")
+          .prepare(
+            "SELECT id,name,phone,venue,day,time,service,status,amount,quoted,created,minutes,change,reference,rejection,paid,refunded,ledger,due,packageInfo,coupon FROM bookings ORDER BY day,time,created",
+          )
           .all()
       ).results,
     );
   }
   const day = q.get("day");
+  const cfg = await getRecord("site"),
+    minutes = Number(q.get("minutes") || 1);
+  const rows = (
+    await db
+      .prepare(
+        "SELECT time,minutes FROM bookings WHERE day=? AND slot IS NOT NULL",
+      )
+      .bind(day || today())
+      .all()
+  ).results;
   return out({
-    times,
-    unavailable: (
-      await db
-        .prepare("SELECT time FROM bookings WHERE day=? AND slot IS NOT NULL")
-        .bind(day || today())
-        .all()
-    ).results.map((x) => x.time),
+    times: starts(cfg),
+    unavailable: starts(cfg).filter(
+      (t) =>
+        !allowed(cfg, day || today(), t, minutes) ||
+        rows.some(
+          (x: any) =>
+            mins(t) < mins(x.time) + x.minutes &&
+            mins(t) + minutes > mins(x.time),
+        ),
+    ),
   });
 }
 export async function POST(r: Request) {
@@ -301,7 +695,53 @@ export async function POST(r: Request) {
     .catch(() => null);
   if (!b || typeof b !== "object") return fail("Check your details.");
   const { id, action } = b;
-  if (action === "save-service") return saveService(r, b);
+  if (
+    ["login", "reset", "register"].includes(action) &&
+    r.headers.get("cf-connecting-ip")
+  ) {
+    const bucket = Math.floor(Date.now() / 60000);
+    const ip = hex(
+      await crypto.subtle.digest(
+        "SHA-256",
+        encode(bucket + ":" + r.headers.get("cf-connecting-ip")),
+      ),
+    );
+    const result = await db
+      .prepare(
+        "INSERT INTO studio_records VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=CAST(data AS INTEGER)+1 WHERE CAST(data AS INTEGER)<18",
+      )
+      .bind("rate:" + ip, "rate", "1", Date.now())
+      .run();
+    if (!result.meta.changes) return fail("Please try again in a minute.", 429);
+    await db
+      .prepare("DELETE FROM studio_records WHERE kind='rate' AND created<?")
+      .bind(Date.now() - 120000)
+      .run();
+  }
+  if (action === "save-service") {
+    const result = await saveService(r, b);
+    if (result.ok) await saveRecord(random(), "audit", { action });
+    return result;
+  }
+  if (
+    [
+      "reset",
+      "recovery",
+      "studio",
+      "configure",
+      "change",
+      "review",
+      "publish",
+      "enquire",
+      "image",
+      "preferences",
+      "password",
+      "business",
+      "submit-proof",
+      "proof",
+    ].includes(action)
+  )
+    return extra(r, b);
   if (raw.length > 3000) return fail("Request too large.");
   if (["login", "register", "logout"].includes(action)) return account(r, b);
   if (action === "get-upi" || action === "save-upi") {
@@ -322,6 +762,7 @@ export async function POST(r: Request) {
       )
       .bind(upi, payee)
       .run();
+    await saveRecord(random(), "audit", { action });
     return out({ payment: { upi, payee } });
   }
   if (action) {
@@ -330,7 +771,7 @@ export async function POST(r: Request) {
     if (action === "track") {
       const item = await db
         .prepare(
-          "SELECT service,day,time,status,amount,link FROM bookings WHERE id=?",
+          "SELECT service,day,time,status,amount,link,quoted,change,rejection,reference IS NOT NULL AS submitted,due,paid,refunded FROM bookings WHERE id=?",
         )
         .bind(id)
         .first();
@@ -339,12 +780,78 @@ export async function POST(r: Request) {
         : fail("Booking not found.", 404);
     }
     if (!(await owner(r))) return fail("Please sign in again as admin.", 403);
+    const row: any = await db
+      .prepare("SELECT * FROM bookings WHERE id=?")
+      .bind(id)
+      .first();
+    if (!row) return fail("Unknown booking.", 404);
+    const cfg = await getRecord("site");
     let sql, values;
-    if (action === "approve") {
+    const entry = (kind: string, amount: number) =>
+      JSON.stringify({ kind, amount, at: Date.now() });
+    const paid = row.paid ?? (row.status === "Confirmed" ? row.amount : 0);
+    if (action === "reject") {
+      if (!str(b.reason, 200)) return fail("Provide a rejection reason.");
+      sql =
+        "UPDATE bookings SET reference=NULL,proof=NULL,rejection=? WHERE id=? AND status='Awaiting payment' AND reference IS NOT NULL";
+      values = [b.reason, id];
+    } else if (action === "complete") {
+      sql =
+        "UPDATE bookings SET status='Completed' WHERE id=? AND status='Confirmed' AND datetime(day||' '||time,'+'||minutes||' minutes')<=datetime(?)";
+      values = [id, new Date(Date.now() + 19800000).toISOString().slice(0, 19)];
+    } else if (action === "balance" || action === "refund") {
+      const refund = action === "refund";
+      if (
+        !str(b.receipt, 48) ||
+        JSON.parse(row.ledger).some((z: any) => z.receipt === b.receipt)
+      )
+        return fail("Provide a unique receipt reference.");
+      if (
+        !num(b.amount, 1, refund ? paid - row.refunded : row.quoted - paid) ||
+        (!refund && !["Confirmed", "Completed"].includes(row.status))
+      )
+        return fail("Invalid payment amount.");
+      sql =
+        "UPDATE bookings SET paid=?,refunded=?,ledger=json_insert(ledger,'$[#]',json(?)) WHERE id=? AND ledger=? AND status=?";
+      values = [
+        paid + (refund ? 0 : b.amount),
+        row.refunded + (refund ? b.amount : 0),
+        JSON.stringify({
+          kind: action,
+          amount: b.amount,
+          at: Date.now(),
+          receipt: b.receipt,
+        }),
+        id,
+        row.ledger,
+        row.status,
+      ];
+    } else if (action === "move") {
+      if (
+        !str(b.day, 10) ||
+        !str(b.time, 5) ||
+        !allowed(cfg, b.day, b.time, row.minutes)
+      )
+        return fail("Select a valid future time.");
+      sql =
+        "UPDATE bookings SET day=?,time=?,change=NULL,slot=CASE WHEN slot IS NULL THEN NULL ELSE ? END WHERE id=? AND status NOT IN ('Cancelled','Completed') AND " +
+        availableSQL;
+      values = [
+        b.day,
+        b.time,
+        b.day + b.time,
+        id,
+        ...range(b.day, id, b.time, row.minutes),
+      ];
+    } else if (action === "dismiss") {
+      sql = "UPDATE bookings SET change=NULL WHERE id=?";
+      values = [id];
+    } else if (action === "approve") {
       if (
         !Number.isSafeInteger(b.amount) ||
         b.amount < 1 ||
-        b.amount > 1000000 ||
+        b.amount > (row.quoted || 1000000) ||
+        !allowed(cfg, row.day, row.time, row.minutes) ||
         b.link !== undefined
       )
         return fail("Enter an advance in whole rupees without a payment link.");
@@ -353,12 +860,20 @@ export async function POST(r: Request) {
           "Open UPI settings and save the studio’s payment details before approving.",
         );
       sql =
-        "UPDATE bookings SET status='Awaiting payment',link=NULL,amount=?,slot=day||time WHERE id=? AND status='Requested'";
-      values = [b.amount, id];
+        "UPDATE bookings SET status='Awaiting payment',link=NULL,amount=?,due=?,slot=day||time WHERE id=? AND status='Requested' AND day=? AND time=? AND " +
+        availableSQL;
+      values = [
+        b.amount,
+        cfg.deadline ? Date.now() + cfg.deadline * 3600000 : null,
+        id,
+        row.day,
+        row.time,
+        ...range(row.day, id, row.time, row.minutes),
+      ];
     } else if (action === "confirm") {
       sql =
-        "UPDATE bookings SET status='Confirmed',link=NULL WHERE id=? AND status='Awaiting payment'";
-      values = [id];
+        "UPDATE bookings SET status='Confirmed',paid=amount,ledger=json_insert(ledger,'$[#]',json(?)),link=NULL WHERE id=? AND status='Awaiting payment' AND reference IS ?";
+      values = [entry("advance", row.amount), id, row.reference];
     } else if (action === "cancel") {
       sql =
         "UPDATE bookings SET status='Cancelled',slot=NULL,link=NULL WHERE id=? AND status IN ('Requested','Awaiting payment','Confirmed')";
@@ -369,6 +884,8 @@ export async function POST(r: Request) {
         .prepare(sql)
         .bind(...values)
         .run();
+      if (result.meta.changes)
+        await saveRecord(random(), "audit", { action, id });
       return result.meta.changes
         ? out({ ok: true })
         : fail("Status changed. Refresh bookings.", 409);
@@ -385,13 +902,40 @@ export async function POST(r: Request) {
   if (selected && b.price !== undefined && b.price !== selected.price)
     return fail("Price changed. Refresh the page before booking.", 409);
   const { name, phone, venue, day, time, service } = b;
+  const cfg = await getRecord("site"),
+    group = b.group ?? 1;
+  if (!selected || !num(group, 1, 12) || (b.extra && !cfg[selected.id]?.add))
+    return fail("Check package.");
+  const { price, minutes } = options(cfg, selected, group, b.extra);
+  const coupon = String(b.coupon || "")
+    .trim()
+    .toUpperCase();
+  if (
+    coupon &&
+    (coupon !== cfg.couponCode?.toUpperCase() || cfg.couponEnd < today())
+  )
+    return fail("Invalid or expired coupon.");
+  const total = coupon
+    ? Math.max(1, Math.round((price * (100 - cfg.couponRate)) / 100))
+    : price;
+  if (b.total !== undefined && b.total !== price)
+    return fail("Package changed. Please refresh.", 409);
+  const info = [
+    group + " guest(s)",
+    b.extra ? cfg[selected.id].add : "",
+    minutes + " min incl. buffer",
+    coupon,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   if (
     ![name, phone, venue, day, time, service].every(
       (v) => typeof v === "string" && v.trim() && v.length <= 110,
     ) ||
     !/^\d{10}$/.test(phone) ||
     !selected ||
-    !times.includes(time) ||
+    !allowed(cfg, day, time, minutes) ||
     !/^\d{4}-\d\d-\d\d$/.test(day) ||
     !Number.isFinite(Date.parse(day)) ||
     new Date(day).toISOString().slice(0, 10) !== day ||
@@ -403,7 +947,9 @@ export async function POST(r: Request) {
   const code = crypto.randomUUID().replaceAll("-", "");
   const res = await db
     .prepare(
-      "INSERT INTO bookings (id,name,phone,venue,service,day,time,status,created,customer,quoted) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE day=? AND time=? AND (slot IS NOT NULL OR (phone=? AND status=?)))",
+      "INSERT INTO bookings (id,name,phone,venue,service,day,time,status,created,customer,quoted,minutes,packageInfo,coupon) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE " +
+        availableSQL +
+        " AND NOT EXISTS (SELECT 1 FROM bookings WHERE day=? AND time=? AND phone=? AND status='Requested') AND (?='' OR (SELECT COUNT(*) FROM bookings WHERE coupon=? AND status!='Cancelled')<?)",
     )
     .bind(
       code,
@@ -416,14 +962,20 @@ export async function POST(r: Request) {
       "Requested",
       Date.now(),
       user?.id || null,
-      selected.price,
+      total,
+      minutes,
+      info,
+      coupon,
+      ...range(day, code, time, minutes),
       day,
       time,
       phone,
-      "Requested",
+      coupon,
+      coupon,
+      cfg.couponLimit || 0,
     )
     .run();
   return res.meta.changes
-    ? out({ id: code, status: "Requested" }, 201)
-    : fail("This slot is reserved or already requested by you.", 409);
+    ? out({ id: code, status: "Requested", quoted: total }, 201)
+    : fail("Slot unavailable, duplicate request or coupon limit reached.", 409);
 }
