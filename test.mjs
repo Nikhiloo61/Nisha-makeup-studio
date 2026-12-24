@@ -14,6 +14,7 @@ for (let i = 0; i < 6; i++)
   );
 process.env.ADMIN_DIGEST = hash.toString("hex");
 process.env.TEST_RUN = "yes";
+delete process.env.BREVO_API_KEY;
 delete process.env.BOOKING_ORIGIN;
 delete process.env.SQLITE_FILE;
 delete process.env.RENDER;

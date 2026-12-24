@@ -39,6 +39,7 @@ export function Booking({
     [attempt, refresh] = useState(0);
   const [details, set] = useState({
     name: demo ? "Demo client" : client?.name || "",
+    email: "",
     phone: demo ? "0000000000" : "",
     venue: demo ? "Demo studio" : "",
   });
@@ -288,6 +289,23 @@ export function Booking({
               onChange={(e) => set({ ...details, name: e.target.value })}
             />
           </label>
+          {!demo &&
+            cfg.emailEnabled &&
+            (auth && !auth.startsWith("admin_") ? (
+              <p>Booking email · {client?.email || "Your account email"}</p>
+            ) : (
+              <label>
+                Email for your private booking code
+                <input
+                  type="email"
+                  required
+                  maxLength={200}
+                  autoComplete="email"
+                  value={details.email}
+                  onChange={(e) => set({ ...details, email: e.target.value })}
+                />
+              </label>
+            ))}
           <label>
             Mobile number (+91)
             <input
@@ -332,6 +350,12 @@ export function Booking({
             <p>
               <b>{details.name}</b>
               <br />
+              {cfg.emailEnabled && (
+                <>
+                  {details.email || client?.email || "Your account email"}
+                  <br />
+                </>
+              )}
               +91 {details.phone}
               <br />
               {details.venue}

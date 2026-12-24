@@ -160,6 +160,7 @@ export default function Studio({
   open,
 }: any) {
   const [data, set] = useState<any>(),
+    [testing, test] = useState(false),
     [msg, tell] = useState(""),
     [from, f] = useState(""),
     [to, t] = useState(""),
@@ -299,6 +300,58 @@ export default function Studio({
               </article>
             ))}
         </>
+      )}
+      {panel === "Notifications" && data.mail && (
+        <section>
+          <h4>Email notifications</h4>
+          <p>
+            {data.mail.configured
+              ? "Email settings saved. Check the provider’s logs for delivery."
+              : "Email is off. Configure Brevo and the owner address in Render."}
+          </p>
+          {data.mail.configured && (
+            <button
+              className="line"
+              disabled={testing}
+              onClick={async () => {
+                test(true);
+                tell("");
+                try {
+                  const result = await call(
+                    "business",
+                    { testOwnerMail: true },
+                    token,
+                  );
+                  set(result);
+                  tell(
+                    result.testResult === "accepted"
+                      ? "Test accepted. Check your inbox and spam folder."
+                      : "Email not confirmed. Check sender verification and Brevo logs.",
+                  );
+                } catch {
+                  tell(
+                    "Unable to confirm test. Check the provider logs before retrying.",
+                  );
+                } finally {
+                  test(false);
+                }
+              }}
+            >
+              {testing ? "Sending…" : "Send test email to owner"}
+            </button>
+          )}
+          <p role="status">{msg}</p>
+          {data.mail.recent.length > 0 && (
+            <>
+              <small>Recent attempts since server startup</small>
+              {data.mail.recent.map((e: any, i: number) => (
+                <p key={i}>
+                  {ist(e.at)} · {e.kind} · {e.status}
+                </p>
+              ))}
+            </>
+          )}
+        </section>
       )}
       {["Overview", "Notifications"].includes(panel) && (
         <>

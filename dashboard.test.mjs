@@ -3,6 +3,7 @@ import { pbkdf2Sync, randomBytes } from "node:crypto";
 import { once } from "node:events";
 const password = randomBytes(24).toString("hex");
 process.env.TEST_RUN = "1";
+delete process.env.BREVO_API_KEY;
 process.env.ADMIN_SALT = randomBytes(16).toString("hex");
 let hash = Buffer.from(password);
 for (let i = 0; i < 6; i++)

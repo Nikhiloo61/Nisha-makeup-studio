@@ -234,6 +234,7 @@ export default function Home() {
   const [panel, selectPanel] = useState("Overview");
   const [past, archive] = useState(false),
     [tracking, track] = useState(""),
+    [mail, setMail] = useState(""),
     [quote, setQuote] = useState(0);
   const [cfg, configure] = useState<any>({}),
     [category, cat] = useState(""),
@@ -499,6 +500,8 @@ export default function Home() {
       if (["signin", "register", "mine"].includes(mode)) {
         if (mode !== "mine") {
           const result = await req();
+          if (mode === "register" && result.emailStatus === "accepted")
+            A("Welcome! Check your inbox for a welcome message.");
           session = result.token;
           sessionStorage.setItem(
             demo ? "practiceSession" : "nishaSession",
@@ -516,6 +519,7 @@ export default function Home() {
       if (mode === "book") {
         data.price = services.find((x) => x.name === data.service)?.price;
         const d = await req();
+        setMail(d.emailStatus || "");
         C(d.id);
         setQuote(d.quoted || 0);
         V("saved");
@@ -1171,6 +1175,13 @@ export default function Home() {
                 : "Keep this private code to check your status and UPI payment details under My booking."}
             </p>
             <code>{code}</code>
+            {!demo && mail !== "disabled" && (
+              <p role="status">
+                {mail === "accepted"
+                  ? "Your code has been sent for email delivery. Check your inbox or spam folder."
+                  : "Email delivery wasn’t confirmed. Copy your code now so you can track this request."}
+              </p>
+            )}
             {quote > 0 && <p>Quote · {money(quote)}</p>}
             {auth && (
               <button className="solid" onClick={dashboard}>
