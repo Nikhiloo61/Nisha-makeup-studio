@@ -218,7 +218,6 @@ h2 {
   margin: 16px 0 44px;
 }
 .cards,
-.gallery,
 .pair {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -260,10 +259,25 @@ strong {
 #portfolio {
   background: #f7ebe6;
 }
+#portfolio .row {
+  justify-content: center;
+}
 .gallery {
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 20px;
+  max-width: 1120px;
+  margin: 30px auto 0;
+}
+.gallery button {
+  flex: 0 0 calc((100% - 60px) / 4);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .gallery img {
+  aspect-ratio: 4 / 5;
   margin-bottom: 10px;
 }
 .wrap p {
@@ -466,8 +480,12 @@ p[role="alert"] {
   dialog {
     padding: 26px 20px;
   }
-  .gallery img {
-    aspect-ratio: 0.85;
+  .gallery {
+    width: 92%;
+    max-width: 510px;
+  }
+  .gallery button {
+    flex-basis: calc((100% - 12px) / 2);
   }
   h2 {
     margin-bottom: 28px;
@@ -1151,19 +1169,6 @@ footer small {
   justify-content: space-between;
   font-size: 13px;
 }
-.gallery {
-  align-items: start;
-  margin-top: 30px;
-}
-.gallery button:nth-child(even) {
-  margin-top: 4vw;
-}
-.gallery button:nth-child(odd) img {
-  aspect-ratio: 3/4;
-}
-.gallery button:nth-child(even) img {
-  aspect-ratio: 4/5;
-}
 #about {
   background: var(--deep);
   color: white;
@@ -1296,9 +1301,6 @@ dialog.cinema {
     width: 90%;
     z-index: 3;
     justify-content: center;
-  }
-  .gallery button:nth-child(even) {
-    margin-top: 0;
   }
   .row {
     gap: 12px;
